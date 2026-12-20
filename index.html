@@ -451,7 +451,7 @@ ul.xl{list-style:none;margin:0;padding:0}ul.xl:empty{display:none}
   <form class="cmd" id="cmdf">
    <label for="cmd">What do you want to do today?</label>
    <div class="cmdrow">
-    <input id="cmd" autocomplete="off" enterkeyhint="done" placeholder="12 rounds: swings 53 lb kettlebell, push-ups" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <textarea id="cmd" rows="5" style="grid-column:1/-1;width:100%;font:inherit;font-size:16px;color:var(--ink);padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);resize:vertical" autocomplete="off" placeholder="12 rounds: swings 53 lb kettlebell, push-ups" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
     <button type="button" id="mic" hidden aria-label="Speak your workout"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button id="cmdgo">Set</button>
    </div>
@@ -897,6 +897,8 @@ function dedupeWarm(keep){
  return gone;
 }
 
+// With a real keyboard, Enter sets and Shift+Enter adds a line. A phone has no Shift+Enter, so there Return adds a line.
+$('cmd').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&window.matchMedia('(pointer:fine)').matches){e.preventDefault();$('cmdgo').click()}});
 $('cmdf').addEventListener('submit',ev=>{ev.preventDefault();const t=$('cmd').value;if(t.trim())$('cmd').value='';submitText(t)});
 let dict=null,dBase='';
 try{window.claude?.use?.('dictation')?.then(d=>{if(!d)return;dict=d;$('mic').hidden=false;
@@ -1067,7 +1069,7 @@ function renderReview(){
  h+='<h3>Activities</h3><div class="rv">'+a.map((o,i)=>{
   const k=actKind(o),val=k==='time'?fmt(o.s):k==='dist'?o.m:(o.r||'');
   return `<div class="xr2" data-row="${i}"><div class="xr"><button class="gr" data-gr="${i}" aria-label="Reorder ${esc(o.n)}: drag, or use up and down arrow keys">⠿</button><input data-rn="${i}" value="${esc(o.n)}" aria-label="Activity ${i+1}" autocomplete="off" autocapitalize="off"><button class="x" data-rx="${i}" aria-label="Remove ${esc(o.n)}">✕</button></div>
-  <div class="tg2"><button class="ty" data-rt="${i}" aria-label="Target type, tap to change">${KIND[k]}</button>${w.lad&&k==='reps'?'<span class="lb">from the ladder</span>':`<input class="mini" data-rv="${i}" inputmode="${k==='time'?'text':'numeric'}" value="${val}" placeholder="${k==='reps'?'max':'–'}" aria-label="${KIND[k]} target for ${esc(o.n)}">`}<span class="lb">every</span><input class="mini" data-re="${i}" inputmode="text" value="${o.ev?fmt(o.ev):''}" placeholder="–" aria-label="Start every, for ${esc(o.n)}">${pcz&&k!=='time'&&!o.ev?`<span class="lb">time</span><input class="mini" data-rtm="${i}" inputmode="text" value="${o.t?fmt(o.t):''}" placeholder="${pcz.act?fmt(pcz.act):'–'}" aria-label="Time for ${esc(o.n)}, minutes or m:ss">`:''}</div></div>`}).join('')
+  <div class="tg2"><button class="ty" data-rt="${i}" aria-label="Target type, tap to change">${KIND[k]}</button>${w.lad&&k==='reps'?'<span class="lb">from the ladder</span>':`<input class="mini" data-rv="${i}" inputmode="${k==='time'?'text':'numeric'}" value="${val}" placeholder="${k==='reps'?'max':'–'}" aria-label="${KIND[k]} target for ${esc(o.n)}">`}<span class="lb">every</span><input class="mini" data-re="${i}" inputmode="text" value="${o.ev?fmt(o.ev):''}" placeholder="–" aria-label="Start every, for ${esc(o.n)}">${o.sd?`<span class="lb">${o.sd==='alt'?'alternating':'each side'}</span>`:''}${pcz&&k!=='time'&&!o.ev?`<span class="lb">time</span><input class="mini" data-rtm="${i}" inputmode="text" value="${o.t?fmt(o.t):''}" placeholder="${pcz.act?fmt(pcz.act):'–'}" aria-label="Time for ${esc(o.n)}, minutes or m:ss">`:''}</div></div>`}).join('')
   +`<div class="addr"><input id="rvadd" placeholder="Add activity" autocomplete="off" autocapitalize="off"><button data-radd="1">Add</button></div>`;
  if(!a.length)h+='<p class="note">Add what you do in each round.</p>';
  else h+='<p class="note">Drag ⠿ to reorder. Tap Reps / Time / Meters to change the target. “Every” starts the activity on that clock, and the rest of it is rest.</p>';
@@ -1558,9 +1560,16 @@ function submitText(t){if(t.trim())buildFromText(t)}
 // Anything it had to guess goes into assumptions, which the review screen lists under "Check these".
 function parseLocal(raw){
  const notes=[],U='(seconds?|secs?|minutes?|mins?)',N='(\\d+(?:\\.\\d+)?)';
- let t=' '+String(raw).toLowerCase().replace(/(\d+):(\d\d)\b/g,(m,a,b)=>(+a*60+ +b)+' seconds').replace(/\bone[\s-](arm|hand|leg)(ed)?\b/g,'single-$1')+' ';
+ let t=' '+String(raw).toLowerCase().replace(/\s*\n\s*/g,' , ').replace(/[()\[\]]/g,' ').replace(/(\d+):(\d\d)\b/g,(m,a,b)=>(+a*60+ +b)+' seconds').replace(/\bone[\s-](arm|hand|leg)(ed)?\b/g,'single-$1')+' ';
  t=' '+fixSpeech(t).replace(LEADRE,'')+' ';
+ t=t.replace(/\b(\d+) ?[x×] ?(?=[a-z])(?!(?:rounds?|sets?)\b)/g,'$1 ').replace(/([a-z]) [x×] ?(\d+)(?= |$)(?! ?(?:seconds?|secs?|minutes?|mins?)\b)/g,'$1 x$2 reps ,');
  t=t.replace(/[!?]+/g,' ').replace(/clean and (press|jerk)/g,'clean & $1');
+ // A heading such as "20 minute warm-up:" or "warm-up 20 minutes:" names the workout and gives its total time
+ let title='',head=0,h;
+ const HD='(\\d+(?:\\.\\d+)?)[ -]?'+U,NM="([a-z][a-z' -]*?)";
+ if(h=t.match(new RegExp('^ *'+HD+' '+NM+' *:'))){h={len:h[0].length,n:h[3],s:sec(+h[1],h[2])}}
+ else if(h=t.match(new RegExp('^ *'+NM+',? '+HD+' *:'))){h={len:h[0].length,n:h[1],s:sec(+h[2],h[3])}}
+ if(h&&!/\b(amrap|emom|tabata|ladder|rounds?|sets?|cap|limit|rest|work|every|for time|as many)\b/.test(h.n)){title=h.n;head=h.s;t=' '+t.slice(h.len)}
  const cut=re=>{const m=t.match(re);if(m)t=t.replace(m[0],' , ');return m};
  let m,every=0,work=0,rest=0,R=0,total=0,cap=0,goal=0,ladder=null;
  const amrap=!!cut(/\bamrap\b|\bas many (?:rounds|reps) as possible\b/),tabata=!!cut(/\btabata\b/);
@@ -1604,6 +1613,8 @@ function parseLocal(raw){
   if(!got.length){if(s&&!total&&!work&&!items.length)total=s;else if(s&&items.length){const l=items[items.length-1];if(!l.seconds&&!l.meters)l.seconds=s}continue}
   got.forEach((o,i)=>items.push({n:o.n,reps:o.r||null,seconds:i?null:s||null,meters:i?null:d||null,side,eq:o.eq,w:o.w,u:o.u,b:o.b}));
  }
+ if(!head&&items.length>2&&items.every(o=>o.seconds)&&items[0].seconds===items.slice(1).reduce((a,o)=>a+o.seconds,0)){const f=items.shift();title=f.n.toLowerCase();head=f.seconds}
+ if(head)total=total||head;
  if(tabata){work=work||20;rest=rest||10;R=R||8}
  if(!items.length){if(work)items.push({n:'Work'});else return null}
  const q={items,assumptions:notes,rounds:null,windowSec:null,restSec:0,targetRounds:goal||null,ladder};
@@ -1616,7 +1627,11 @@ function parseLocal(raw){
  else{q.restSec=rest;q.windowSec=cap||total||null;
   if(ladder)items.forEach(o=>o.reps=null);
   else if(goal&&q.windowSec)q.rounds=null;
-  else{q.rounds=R||1;if(!R)notes.push('No number of rounds said. Assumed 1.')}}
+  else{q.rounds=R||1;if(!R&&!head)notes.push('No number of rounds said. Assumed 1.')}}
+ if(title)q.title=title[0].toUpperCase()+title.slice(1);
+ if(head&&!every&&!work&&!amrap&&items.every(o=>o.seconds)){const sum=items.reduce((a,o)=>a+o.seconds,0);
+  if(sum===head&&(q.rounds===1))q.windowSec=null;
+  else if(sum!==head)notes.push('The activity times add up to '+fmt(sum)+', not '+fmt(head)+'. Check them.')}
  // One equipment and weight for the whole workout, as the review screen expects
  const eq=G.eq||(items.find(o=>o.eq&&o.eq!=='none')||{}).eq,hw=G.w!==undefined?G:items.find(o=>o.w!==undefined);
  if(eq&&eq!=='none'){q.equipment=eq;q.bells=G.b||(items.some(o=>o.b===2)?2:1);if(hw){q.weight=hw.w;q.unit=hw.u}}
