@@ -1560,8 +1560,11 @@ function submitText(t){if(t.trim())buildFromText(t)}
 // Anything it had to guess goes into assumptions, which the review screen lists under "Check these".
 function parseLocal(raw){
  const notes=[],U='(seconds?|secs?|minutes?|mins?)',N='(\\d+(?:\\.\\d+)?)';
- let t=' '+String(raw).toLowerCase().replace(/\s*\n\s*/g,' , ').replace(/[()\[\]]/g,' ').replace(/(\d+):(\d\d)\b/g,(m,a,b)=>(+a*60+ +b)+' seconds').replace(/\bone[\s-](arm|hand|leg)(ed)?\b/g,'single-$1')+' ';
- t=' '+fixSpeech(t).replace(LEADRE,'')+' ';
+ // Post clutter: an @account is the credit (not a move); hashtags and "… more" are noise
+ let credit=null;
+ raw=String(raw).replace(/(?:^|\s)(?:(?:by|via|credit:?)\s+)?@([A-Za-z0-9._]{2,30})/gi,(x,h)=>{credit=credit||h.replace(/\.+$/,'');return' '}).replace(/#[^\s#]+/g,' ').replace(/(?:…|\.\.\.)\s*more\b/gi,' ');
+ let t=' '+String(raw).toLowerCase().replace(/\s*\n\s*/g,' , ').replace(/[()\[\]]/g,' ').replace(/(\d+):(\d\d)\b/g,(m,a,b)=>(+a*60+ +b)+' seconds').replace(/\bone[\s-](arm|hand|leg)(ed)?\b/g,'single-$1').replace(/\b(?:two|2)[\s-](hand|arm)(ed)?\b/g,'dbl$1')+' ';
+ t=' '+fixSpeech(t).replace(/\bdbl(hand|arm)\b/g,'two-$1').replace(LEADRE,'')+' ';
  t=t.replace(/\b(\d+) ?[x×] ?(?=[a-z])(?!(?:rounds?|sets?)\b)/g,'$1 ').replace(/([a-z]) [x×] ?(\d+)(?= |$)(?! ?(?:seconds?|secs?|minutes?|mins?)\b)/g,'$1 x$2 reps ,');
  t=t.replace(/[!?]+/g,' ').replace(/clean and (press|jerk)/g,'clean & $1');
  // A heading such as "20 minute warm-up:" or "warm-up 20 minutes:" names the workout and gives its total time
@@ -1579,13 +1582,16 @@ function parseLocal(raw){
   const v=m[0].split('-').map(Number),d=v[1]-v[0];ladder={start:v[0],step:d||1,stop:v[v.length-1]};
   if(v.some((x,i)=>i&&x-v[i-1]!==d))notes.push('The ladder does not step evenly. Check the steps.')}
  if(ladder)cut(/\bladder\b/);
+ // A range ("1-2 minute rest", "5-7 rounds") gets its middle, and the review screen says so
+ t=t.replace(/\b(\d+)\s*(?:-|to)\s*(\d+)(?= ?(minutes?|mins?|seconds?|secs?|rounds?|sets?)\b)/g,(x,a,b,u)=>{
+  const mid=/^(round|set)/.test(u)?Math.round((+a+ +b)/2):(+a+ +b)/2;notes.push('Said "'+x+' '+u+'". Used '+mid+'.');return String(mid)});
  if(m=cut(/\be(\d+)mom\b/))every=+m[1]*60;
  if(m=cut(new RegExp('\\bevery '+N+' ?'+U+'(?: on the minute)?\\b')))every=sec(+m[1],m[2]);
  if(cut(/\bevery minute(?: on the minute)?\b|\bon the minute\b/))every=every||60;
  const emom=t.match(/\bemom\b/);
  if(emom){every=every||60;
   if(m=cut(new RegExp('\\bemom (?:for )?(\\d+)(?: ?(?:minutes?|mins?))?\\b'))||cut(/\b(\d+)[ -]?(?:minutes?|mins?) emom\b/))total=+m[1]*60;else cut(/\bemom\b/)}
- if(m=cut(new RegExp('\\b'+N+'[ -]?'+U+' (?:time )?(?:cap|limit)\\b'))||cut(new RegExp('\\b(?:time )?(?:cap|limit)(?: of| at)? '+N+' ?'+U+'\\b'))||cut(new RegExp('\\bcapped at '+N+' ?'+U+'\\b')))cap=sec(+m[1],m[2]);
+ if(m=cut(new RegExp('\\b'+N+'[ -]?'+U+' (?:time )?(?:cap|limit)\\b'))||cut(new RegExp('\\b(?:time )?(?:cap|limit)(?: of| at)? '+N+' ?'+U+'\\b'))||cut(new RegExp('\\bcapped at '+N+' ?'+U+'\\b'))||cut(new RegExp('\\b(?:in |finish )?(?:under|within|less than|no more than|max(?:imum)?(?: of)?) '+N+' ?'+U+'\\b')))cap=sec(+m[1],m[2]);
  if(m=cut(/\b(?:at least|aim for|target(?: of)?|goal(?: of)?) (\d+) rounds?\b/))goal=+m[1];
  if(cut(/\bno rest\b/))rest=0;
  else if(m=cut(new RegExp('\\brest(?:ing)?(?: for)? '+N+' ?'+U+'\\b'))||cut(new RegExp('\\b'+N+'[ -]?'+U+' (?:of )?rest\\b')))rest=sec(+m[1],m[2]);
@@ -1595,7 +1601,9 @@ function parseLocal(raw){
  if(m=cut(new RegExp('\\bwork(?: for)? '+N+' ?'+U+'\\b'))||cut(new RegExp('\\b'+N+'[ -]?'+U+' (?:of )?work\\b')))work=sec(+m[1],m[2]);
  if(m=cut(/\b(\d+) ?(?:rounds?|sets?)\b/))R=+m[1];
  if(m=cut(new RegExp('\\b(?:in|for) '+N+' ?(minutes?|mins?)(?= *(?:[,.:;]|$))'))||(amrap&&(cut(new RegExp('\\b(?:(?:in|for) )?'+N+'[ -]?(minutes?|mins?)\\b'))||cut(/(?:^|,)\s*(\d+)(?= *[,.:;])/))))total=total||+m[1]*60;
- t=t.replace(/\b(for time|between (?:rounds|sets)|after (?:each|every) (?:round|set)|alternating|alternate)\b/g,' , ');
+ t=t.replace(/\b(for time|between (?:rounds|sets)|after (?:each|every) (?:round|set))\b/g,' , ');
+ // In an interval workout "alternating" describes the rotation; otherwise it belongs to a move ("alt lunges")
+ if(every||work)t=t.replace(/\balternat(?:ing|e)\b/g,' , ');
  // Dictation drops commas: a number that starts a new move gets one
  t=t.replace(new RegExp('([a-z)]) +(?='+N+'(?:[ -]?(?:seconds?|secs?|minutes?|mins?|meters?|metres?|m))? +(?!(?:lbs?|pounds?|kgs?|kilo|seconds?|secs?|minutes?|mins?|meters?|metres?|each|per|then|and|rest)\\b)[a-z])','g'),(x,c)=>c==='x'?x:c+', ');
  // "8 reps" said after a move belongs to that move
@@ -1604,6 +1612,7 @@ function parseLocal(raw){
  for(let p of t.split(/[,;:\n]+|\.(?!\d)|\b(?:and then|then|and|followed by|plus)\b/)){
   let s=0,d=0,side=null,q;
   if(q=p.match(/\beach (?:side|arm|leg)\b|\bper (?:side|arm|leg)\b/)){side='each';p=p.replace(q[0],' ')}
+  if(q=p.match(/\balt(?:ernating|ernate)?\b/)){side=side||'alt';p=p.replace(q[0],' ')}
   if(q=p.match(new RegExp('\\b'+N+' ?(km|kilometers?|meters?|metres?|m)\\b'))){d=Math.round(+q[1]*(/^k/.test(q[2])?1000:1));p=p.replace(q[0],' ')}
   if(q=p.match(new RegExp('\\b'+N+'[ -]?'+U+'\\b'))){s=sec(+q[1],q[2]);p=p.replace(q[0],' ')}
   let n=0;p=p.replace(/\bx(\d+) reps\b/,(x,v)=>{n=+v;return' '});
@@ -1628,6 +1637,7 @@ function parseLocal(raw){
   if(ladder)items.forEach(o=>o.reps=null);
   else if(goal&&q.windowSec)q.rounds=null;
   else{q.rounds=R||1;if(!R&&!head)notes.push('No number of rounds said. Assumed 1.')}}
+ if(credit)q.credit=credit;
  if(title)q.title=title[0].toUpperCase()+title.slice(1);
  if(head&&!every&&!work&&!amrap&&items.every(o=>o.seconds)){const sum=items.reduce((a,o)=>a+o.seconds,0);
   if(sum===head&&(q.rounds===1))q.windowSec=null;
