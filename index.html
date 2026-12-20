@@ -1000,6 +1000,7 @@ function applyParsed(p){
  if(R===0&&!win&&!lad){R=1;notes.push('Rounds or a time limit were not shown. Assumed one round.')}
  S.w={rounds:R,rest:cl(Math.round(+p.restSec)||0,0,600),win,lad,goal:R===0&&win&&+p.targetRounds>0?cl(Math.round(+p.targetRounds),1,99):0};
  const e=S.emom;
+ if(+p.roundEverySec>0)S.w.ev=cl(Math.round(p.roundEverySec),5,3600);
  delete e.eq;delete e.w;delete e.u;delete e.b;
  if(['kb','db','bb'].includes(p.equipment)){e.eq=p.equipment;if(+p.weight>0){e.w=+p.weight;e.u=p.unit==='kg'?'kg':'lb'}if(+p.bells===2)e.b=2}
  const list=items.map(i=>{
@@ -1026,7 +1027,7 @@ everySec = the item starts on that clock (EMOM style): the rest of the slot is r
 Boxing or work/rest intervals: one item with seconds = work time, rounds = number of rounds, restSec = rest. Tabata = seconds 20, restSec 10, rounds 8. 
 "For time" with reps per move: rounds = number of rounds (1 if none), windowSec = the cap if one is shown, items with reps (or meters for a run, row or carry). Sets of exercises with rest between sets: rounds = number of sets, restSec = rest, items with reps (null reps = as many as possible or to failure).
 Ladder: reps that step each round, such as 10-9-8…1 = {"start":10,"step":-1,"stop":1}, or 2-4-6-8 = {"start":2,"step":2,"stop":8}. The ladder applies to every item with reps; leave their reps null. A ladder that does not step evenly (20-15-10-9-8…1): use the closest even steps and say so in assumptions. When a ladder is set, rounds is null (the ladder decides how many rounds).
-A number emoji before a move can be its rep count or just list numbering: decide from context. Ignore the author's own result or time, benchmark levels, promo codes and jokes. If the text is not English, translate exercise names to English. Ukrainian and Russian terms: ривок or рывок = snatch, поштовх = press, толчок = clean and jerk, взяття на груди = clean. A weight like 24/16 kg (men/women) or the author's own weight is not a prescription: weight null and say so in assumptions. A range like 5-7 rounds: use the middle, say so. If the text looks cut off, say what is missing in assumptions.
+A number emoji before a move can be its rep count or just list numbering: decide from context. Ignore the author's own result or time, benchmark levels, promo codes and jokes. If the text is not English, translate exercise names to English. Ukrainian and Russian terms: ривок or рывок = snatch, поштовх or швунг = push press, толчок = clean and jerk, взяття на груди = clean. A weight like 24/16 kg (men/women) or the author's own weight is not a prescription: weight null and say so in assumptions. A range like 5-7 rounds: use the middle, say so. If the text looks cut off, say what is missing in assumptions.
 Credit: if the post shows who made it (an account name at the start of a caption, an @handle, "by", "via" or "credit"), return that account as credit without the @ (letters, digits, dots and underscores only); otherwise null. Rules: ignore hashtags, likes and app buttons, and any username that is not the workout's author. Exercise names short and singular, e.g. "Goblet squat", keep notes like "(each side)". reps is null when not shown. Never invent weight: use null unless shown. If a time or number of rounds is not shown, pick a sensible value (AMRAP 720 s; EMOM 10 rounds of 60 s; 3 rounds) and say so in assumptions. List every other guess in assumptions, one short plain sentence each.`;
 
 function stageReview(snap0,src,notes){
@@ -1046,6 +1047,7 @@ function renderReview(){
  else h+=`<div class="row2"><span>Rounds<small style="display:block">${R?'':'As many as fit in the time limit'}</small></span>${wstp('rounds',R||'Max')}</div>`;
  if(!R&&!w.lad)h+=`<div class="row2"><span>Target rounds<small style="display:block">At least this many. You can go past it.</small></span>${wstp('goal',w.goal||'None')}</div>`;
  h+=`<div class="row2"><span>Rest after each round</span>${wstp('rest',w.rest?fmt(w.rest):'None')}</div>`;
+ h+=`<div class="row2"><span>Start a round every<small style="display:block">The rest of each interval is rest</small></span>${wstp('ev',w.ev?fmt(w.ev):'Off')}</div>`;
  h+=`<div class="row2"><span>Time limit<small style="display:block">${R?'Ends the workout if you are not done':'Required when rounds are unlimited'}</small></span>${wstp('win',w.win?fmt(w.win):'None')}</div>`;
  h+=`<div class="row2"><span>Ladder<small style="display:block">Reps step up or down each round</small></span><b><button data-wk="lad" style="background:var(--bg);border:1px solid var(--line);padding:0 12px;font-weight:700">${w.lad?'On':'Off'}</button></b></div>`;
  if(w.lad){
@@ -1088,6 +1090,7 @@ $('rvb').addEventListener('click',ev=>{
   if(k==='rounds'){w.rounds=cl(w.rounds+dir,0,99);if(!w.rounds&&!w.win)w.win=600;if(w.rounds)w.goal=0}
   else if(k==='goal')w.goal=cl((w.goal||0)+dir,0,99)
   else if(k==='rest'){const v=w.rest,st=dir>0?(v<60?5:15):(v<=60?5:15);w.rest=cl(v+dir*st,0,600)}
+  else if(k==='ev'){const v=w.ev||0;if(!v)w.ev=dir>0?60:0;else w.ev=v+dir*(v<120?15:30);if(!w.ev||w.ev<15)delete w.ev}
   else if(k==='win'){const v=w.win;w.win=cl(v+dir*(v<300||(v===300&&dir<0)?30:60),0,10800);if(!w.win&&!w.rounds&&!w.lad)w.rounds=1}
   else if(k==='ls'){const l=w.lad;l.start=cl(l.start+dir,1,999);if(l.step<0&&l.stop>l.start)l.stop=l.start;if(l.step>0&&l.stop<l.start)l.stop=l.start}
   else if(k==='lp'){const l=w.lad;let v=l.step+dir;if(!v)v+=dir;l.step=cl(v,-50,50);if(l.step<0&&l.stop>l.start)l.stop=1;if(l.step>0&&l.stop<l.start)l.stop=l.start+l.step*2}
@@ -1191,7 +1194,7 @@ function fixedSteps(){
  while(out.length&&out[out.length-1].k==='rest')out.pop();
  return out;
 }
-function wkKind(){const a=ACTS();return rounds()===0?(a.length&&a.every(o=>o.ev)?'emom':'amrap'):S.w.lad?'ladder':'rounds'}
+function wkKind(){const a=ACTS();return rounds()===0?((S.w.ev||(a.length&&a.every(o=>o.ev)))?'emom':'amrap'):S.w.lad?'ladder':'rounds'}
 function wkHead(){
  const w=S.w,R=rounds(),k=wkKind();
  if(k==='emom')return 'EMOM '+fmt(w.win);
@@ -1204,6 +1207,7 @@ function wkDetail(){
  if(R>0){const t=fixedSteps().reduce((a,s)=>a+(s.k==='work'?s.reps||0:0),0);if(t)b.push(t+' reps in total')}
  if(R>0&&w.win)b.push(fmt(w.win)+' time limit');
  if(w.rest)b.push(fmt(w.rest)+' rest after each round');
+ if(w.ev)b.push('a round starts every '+fmt(w.ev));
  { const pc=pace();if(pc)b.push('pace '+fmt(pc.round)+' per round'+(pc.act?', about '+fmt(pc.act)+(pc.custom?' each for the rest':' per activity'):'')) }
  if(R>0){const st=fixedSteps();if(st.length&&st.every(s=>s.k==='rest'||s.type==='time'))b.push('about '+fmt(st.reduce((a,s)=>a+s.d,0)))}
  return b.join(' · ');
@@ -1246,6 +1250,10 @@ function rwNext(auto){
   const rem=cur.slot-(rwEl()-RW.stepAt)/1000;
   if(rem>=1&&(RW.unl||RW.steps.slice(RW.i+1).some(x=>x.k==='work')))RW.steps.splice(RW.i+1,0,{k:'rest',d:Math.round(rem)});
  }
+ // A round that starts every interval: whatever is left of the interval when the last move ends is rest
+ if(S.w.ev&&cur&&cur.k==='work'&&cur.idx===cur.cnt-1&&RW.roundAt!==null){
+  const rem=S.w.ev-(rwEl()-RW.roundAt)/1000;
+  if(rem>=1&&(RW.unl||RW.steps.slice(RW.i+1).some(x=>x.k==='work')))RW.steps.splice(RW.i+1,0,{k:'rest',d:Math.round(rem)})}
  RW.i++;
  rwFill();
  if(RW.i>=RW.steps.length){rwFinish(true,false);return}
@@ -1455,7 +1463,7 @@ const exOn=()=>{try{return localStorage.getItem(EXK)!=='0'}catch(e){return true}
 // The current workout in the same shape the reader is asked to return (the training target).
 function toParse(){
  const w=S.w,e=S.emom,wu=S.warm&&S.warm.on?S.warm.list.filter(o=>o.n.trim()).map(o=>({n:o.n.trim(),s:o.s})):[];
- return {title:S.title||'',credit:S.credit||null,rounds:w.rounds||null,windowSec:w.win||null,targetRounds:w.goal||null,restSec:w.rest||0,
+ return {title:S.title||'',credit:S.credit||null,rounds:w.rounds||null,windowSec:w.win||null,targetRounds:w.goal||null,restSec:w.rest||0,roundEverySec:w.ev||null,
   ladder:w.lad?{start:w.lad.start,step:w.lad.step,stop:w.lad.stop}:null,equipment:e.eq||'',weight:e.w||null,unit:e.w?(e.u||S.unit):null,bells:e.b===2?2:1,
   warmup:wu.length?wu:null,
   items:ACTS().map(o=>({n:o.n.trim(),reps:o.r||null,seconds:o.s||null,meters:o.m||null,side:o.sd||null,everySec:o.ev||null}))};
@@ -1558,12 +1566,61 @@ function submitText(t){if(t.trim())buildFromText(t)}
 // ---------- on-device reader for typed or dictated workouts ----------
 // Rules only, nothing leaves the phone. Returns the same shape the Claude reader returns, or null.
 // Anything it had to guess goes into assumptions, which the review screen lists under "Check these".
+// ---------- Ukrainian and Russian: translated into the English words the reader already understands ----------
+// Word stems with any ending ("свінг", "свінгів", "свінги"). Text that is not Cyrillic is never touched.
+const CY="а-яіїєґё'";
+const TRS=(()=>{
+ const S0='(^|[^'+CY+'])',W=(stem,en)=>[new RegExp(S0+'(?:'+stem+')['+CY+']*','g'),'$1'+en];
+ const NUM={'один':1,'одна':1,'одне':1,'одну':1,'два':2,'дві':2,'три':3,'чотири':4,'четыре':4,"п'ять":5,'пять':5,'шість':6,'шесть':6,'сім':7,'семь':7,'вісім':8,'восемь':8,"дев'ять":9,'девять':9,'десять':10,"п'ятнадцять":15,'пятнадцать':15,'двадцять':20,'двадцать':20,'тридцять':30,'тридцать':30};
+ const L=[
+  W('[еe][мm][оo][мm]','emom'),W('амрап','amrap'),W('табат','tabata'),
+  W('кожн[а-яії]*\\s+хвилин','every minute'),W('кажд[а-яыйо]*\\s+минут','every minute'),
+  W('кожн[а-яії]*\\s+(?=\\d)','every '),W('кажд[а-яыйо]*\\s+(?=\\d)','every '),
+  [/(^|\s)на (?:час|время)(?![а-яіїєґё])/g,'$1for time'],[/(^|\s)на\s+(?=\d)/g,'$1for '],
+  [/(^|\s)за\s+(?=\d+\s*(?:хвилин|минут|хв))/g,'$1within '],
+  W('протягом','for'),W('в течени[еи]','for'),
+  W('не (?:більше|более)(?: ніж| чем)?','under'),W('менше ніж|меньше чем','under'),W('ліміт(?: часу)?|лимит(?: времени)?','limit'),
+  W('раунд','rounds'),W('круг','rounds'),W('підхід|підход|подход','sets'),
+  W('хвилин|минут|хв','minutes'),W('секунд|сек','seconds'),W('кілометр|километр','km'),W('метр','meters'),
+  W('відпочин|відпочива|отдых|отдыха|пауз|перерв|перерыв','rest'),W('між|между','between'),
+  W('драбинк|лесенк','ladder'),
+  W('(?:по |на )?кожн[а-яії]*\\s+(?:сторон|рук|ног)','each side'),W('(?:на )?кажд[а-яыйо]*\\s+(?:сторон|рук|ног)','each side'),
+  W('поперемін|поочередн|чергуюч|чередуя','alternating'),
+  // exercises, longest phrases first
+  W('взят[а-яії]*(?:\\s+гир[а-яії]*)?\\s+на\\s+груд','clean'),W('швунг','push press'),W('р[иы]в(?:ок|к)','snatch'),
+  W('поштовх','push press'),W('толчок|толчк','jerk'),W('жим','press'),
+  W('молоткови[а-яії]*\\s+(?:згинан|сгибан)','hammer curl'),
+  W('(?:розгинан|разгибан)[а-яії]*\\s+(?:рук[а-яії]*\\s+)?на\\s+трицепс','tricep extension'),
+  W('(?:згинан|сгибан)[а-яії]*\\s+(?:рук[а-яії]*\\s+)?на\\s+(?:біцепс|бицепс)','curl'),W('згинан|сгибан','curl'),
+  W('присід|присед','squat'),W('віджим|отжим','push-up'),W('підтяг|подтяг','pull-up'),W('випад|выпад','lunge'),
+  W('станов[а-яії]*\\s+тяг','deadlift'),W('тяг[а-яії]*\\s+сумо','sumo deadlift'),
+  W('тяг[а-яії]*\\s+(?:гир[а-яії]*\\s+)?в\\s+(?:нахил|наклон)','bent-over row'),
+  W('трастер','thruster'),W('гало','halo'),W('пуловер','pullover'),
+  W('американ[а-яії]*\\s+(?:мах|свін|свин)','american swing'),W('свін|свин|мах','swing'),
+  W('берпі|бурпи','burpee'),W('планк','plank'),W('скручуван|скручиван','crunch'),W('скакалк','jump rope'),W('біг|бег','run'),
+  W('двох|двух','two'),W('гир','kettlebell'),W('гантел','dumbbell'),W('штанг','barbell'),W('кг','kg'),W('фунт','lb'),
+  [new RegExp(S0+'(?:і|й|та|и)(?!['+CY+'])','g'),'$1and'],[/(^|\s)по\s+(?=\d)/g,'$1of ']
+ ];
+ for(const [w,n] of Object.entries(NUM))L.push([new RegExp(S0+w+'(?!['+CY+'])','g'),'$1'+n]);
+ return L;
+})();
+function fromCyrillic(t){
+ if(!/[а-яіїєґё]/.test(t))return t;
+ t=t.replace(/[ʼ’`]/g,"'");
+ for(const [re,en] of TRS)t=t.replace(re,en);
+ return t;
+}
 function parseLocal(raw){
  const notes=[],U='(seconds?|secs?|minutes?|mins?)',N='(\\d+(?:\\.\\d+)?)';
  // Post clutter: an @account is the credit (not a move); hashtags and "… more" are noise
  let credit=null;
  raw=String(raw).replace(/(?:^|\s)(?:(?:by|via|credit:?)\s+)?@([A-Za-z0-9._]{2,30})/gi,(x,h)=>{credit=credit||h.replace(/\.+$/,'');return' '}).replace(/#[^\s#]+/g,' ').replace(/(?:…|\.\.\.)\s*more\b/gi,' ');
- let t=' '+String(raw).toLowerCase().replace(/\s*\n\s*/g,' , ').replace(/[()\[\]]/g,' ').replace(/(\d+):(\d\d)\b/g,(m,a,b)=>(+a*60+ +b)+' seconds').replace(/\bone[\s-](arm|hand|leg)(ed)?\b/g,'single-$1').replace(/\b(?:two|2)[\s-](hand|arm)(ed)?\b/g,'dbl$1')+' ';
+ const lines=raw.split(/\r?\n/).map(l=>l.replace(/^\s*[*•·–—-]+\s+/,''));
+ // A list of counted moves: lines that start with a number. Then prose lines around it are not exercises.
+ const structured=lines.filter(l=>/^\s*\d/.test(l)).length>=2;
+ if(structured)for(let i=0;i<lines.length;i++)lines[i]=lines[i].replace(/^З(?=\s+[а-яіїєґё])/,'3');
+ raw=lines.join('\n');
+ let t=' '+fromCyrillic(String(raw).toLowerCase()).replace(/\s*\n\s*/g,' ¶ ').replace(/[()\[\]]/g,' ').replace(/(\d+):(\d\d)\b/g,(m,a,b)=>(+a*60+ +b)+' seconds').replace(/\bone[\s-](arm|hand|leg)(ed)?\b/g,'single-$1').replace(/\b(?:two|2)[\s-](hand|arm)(ed)?\b/g,'dbl$1')+' ';
  t=' '+fixSpeech(t).replace(/\bdbl(hand|arm)\b/g,'two-$1').replace(LEADRE,'')+' ';
  t=t.replace(/\b(\d+) ?[x×] ?(?=[a-z])(?!(?:rounds?|sets?)\b)/g,'$1 ').replace(/([a-z]) [x×] ?(\d+)(?= |$)(?! ?(?:seconds?|secs?|minutes?|mins?)\b)/g,'$1 x$2 reps ,');
  t=t.replace(/[!?]+/g,' ').replace(/clean and (press|jerk)/g,'clean & $1');
@@ -1603,23 +1660,32 @@ function parseLocal(raw){
  if(m=cut(new RegExp('\\b(?:in|for) '+N+' ?(minutes?|mins?)(?= *(?:[,.:;]|$))'))||(amrap&&(cut(new RegExp('\\b(?:(?:in|for) )?'+N+'[ -]?(minutes?|mins?)\\b'))||cut(/(?:^|,)\s*(\d+)(?= *[,.:;])/))))total=total||+m[1]*60;
  t=t.replace(/\b(for time|between (?:rounds|sets)|after (?:each|every) (?:round|set))\b/g,' , ');
  // In an interval workout "alternating" describes the rotation; otherwise it belongs to a move ("alt lunges")
+ const altw=/\balternat(?:ing|e)\b|\brotat/.test(t),mentionsKb=/\bkettlebells?\b/.test(t);
  if(every||work)t=t.replace(/\balternat(?:ing|e)\b/g,' , ');
  // Dictation drops commas: a number that starts a new move gets one
  t=t.replace(new RegExp('([a-z)]) +(?='+N+'(?:[ -]?(?:seconds?|secs?|minutes?|mins?|meters?|metres?|m))? +(?!(?:lbs?|pounds?|kgs?|kilo|seconds?|secs?|minutes?|mins?|meters?|metres?|each|per|then|and|rest)\\b)[a-z])','g'),(x,c)=>c==='x'?x:c+', ');
  // "8 reps" said after a move belongs to that move
  t=t.replace(/ (\d+) reps?\b(?! of)/g,' x$1 reps');
  const G={},items=[];
- for(let p of t.split(/[,;:\n]+|\.(?!\d)|\b(?:and then|then|and|followed by|plus)\b/)){
+ let skipped=0;
+ for(let p of t.split(/[,;:¶\n]+|\.(?!\d)|\b(?:and then|then|and|followed by|plus)\b/)){
+  const startsWithCount=/^\s*\d/.test(p);
   let s=0,d=0,side=null,q;
   if(q=p.match(/\beach (?:side|arm|leg)\b|\bper (?:side|arm|leg)\b/)){side='each';p=p.replace(q[0],' ')}
   if(q=p.match(/\balt(?:ernating|ernate)?\b/)){side=side||'alt';p=p.replace(q[0],' ')}
   if(q=p.match(new RegExp('\\b'+N+' ?(km|kilometers?|meters?|metres?|m)\\b'))){d=Math.round(+q[1]*(/^k/.test(q[2])?1000:1));p=p.replace(q[0],' ')}
   if(q=p.match(new RegExp('\\b'+N+'[ -]?'+U+'\\b'))){s=sec(+q[1],q[2]);p=p.replace(q[0],' ')}
   let n=0;p=p.replace(/\bx(\d+) reps\b/,(x,v)=>{n=+v;return' '});
-  const got=splitEx(p,G);
+  const all=splitEx(p,G);
+  // Sentences in a caption are not exercises. In a list of counted moves only counted lines (or known moves) are kept;
+  // anywhere, an unknown name of 3+ words with no count is prose, and so is anything longer than 5 words.
+  const got=all.filter(o=>{const kn=!/[а-яіїєґё]/i.test(o.n)&&known(o.n)&&!/^(rest|work)$/i.test(o.n),words=o.n.split(/\s+/).length;
+   const prose=(structured&&!startsWithCount&&!kn)||(!kn&&!o.r&&!n&&words>=3)||words>5;
+   if(prose)skipped++;return !prose});
   if(n&&got.length)got[got.length-1].r=n;
   else if(n&&items.length){items[items.length-1].reps=n;if(side)items[items.length-1].side=side;continue}
-  if(!got.length){if(s&&!total&&!work&&!items.length)total=s;else if(s&&items.length){const l=items[items.length-1];if(!l.seconds&&!l.meters)l.seconds=s}continue}
+  if(!all.length){if(s&&!total&&!work&&!items.length)total=s;else if(s&&items.length){const l=items[items.length-1];if(!l.seconds&&!l.meters)l.seconds=s}continue}
+  if(!got.length)continue;
   got.forEach((o,i)=>items.push({n:o.n,reps:o.r||null,seconds:i?null:s||null,meters:i?null:d||null,side,eq:o.eq,w:o.w,u:o.u,b:o.b}));
  }
  if(!head&&items.length>2&&items.every(o=>o.seconds)&&items[0].seconds===items.slice(1).reduce((a,o)=>a+o.seconds,0)){const f=items.shift();title=f.n.toLowerCase();head=f.seconds}
@@ -1627,7 +1693,12 @@ function parseLocal(raw){
  if(tabata){work=work||20;rest=rest||10;R=R||8}
  if(!items.length){if(work)items.push({n:'Work'});else return null}
  const q={items,assumptions:notes,rounds:null,windowSec:null,restSec:0,targetRounds:goal||null,ladder};
- if(every){items.forEach(o=>{o.everySec=every;if(!o.reps&&!o.seconds&&!o.meters)o.seconds=every});
+ if(skipped)notes.push('Skipped '+skipped+' piece'+(skipped>1?'s':'')+' of text that did not look like an exercise.');
+ if(every){
+  // Several counted moves with no "alternating" are one complex started every interval; otherwise each move gets its own slot
+  const complex=items.length>1&&!altw&&items.every(o=>o.reps);
+  if(complex)q.roundEverySec=every;
+  else items.forEach(o=>{o.everySec=every;if(!o.reps&&!o.seconds&&!o.meters)o.seconds=every});
   q.windowSec=total||cap||(R?R*every:0);if(!q.windowSec){q.windowSec=10*every;notes.push('No total time said. Assumed 10 intervals.')}}
  else if(work){R=R||3;items.forEach(o=>{o.seconds=work;o.reps=null});
   if(items.length===1){q.rounds=R;q.restSec=rest}
@@ -1645,6 +1716,7 @@ function parseLocal(raw){
  // One equipment and weight for the whole workout, as the review screen expects
  const eq=G.eq||(items.find(o=>o.eq&&o.eq!=='none')||{}).eq,hw=G.w!==undefined?G:items.find(o=>o.w!==undefined);
  if(eq&&eq!=='none'){q.equipment=eq;q.bells=G.b||(items.some(o=>o.b===2)?2:1);if(hw){q.weight=hw.w;q.unit=hw.u}}
+ if(!q.equipment&&mentionsKb){q.equipment='kb';q.bells=1;notes.push('Kettlebell is mentioned in the text, so it is set as the equipment.')}
  if(new Set(items.filter(o=>o.w!==undefined).map(o=>o.w+o.u)).size>1)notes.push('Different weights were said. Only the first is set.');
  items.forEach(o=>{delete o.eq;delete o.w;delete o.u;delete o.b;if(o.n!=='Work'&&!/^((shadow )?box(ing)?|run)$/i.test(o.n)&&!snap(o.n,q.equipment))notes.push('Check the name "'+o.n+'".')});
  return q;
