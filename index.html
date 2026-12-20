@@ -293,7 +293,7 @@ ul.xl{list-style:none;margin:0;padding:0}ul.xl:empty{display:none}
 <div class="wrap">
  <div class="sh"><div><h2>Your workout</h2><small id="rvsrc"></small></div><button id="rvorig" class="origb" hidden>Original</button></div>
  <div id="rvb"></div>
- <div class="rvbar"><button id="rvcancel">Back</button><button id="rvedit">More settings</button><button id="rvok">Start workout</button></div>
+ <div class="rvbar"><button id="rvcancel">Back</button><button id="rvedit">More settings</button><button id="rvok">Start workout</button><button id="rvfb" hidden style="flex:1 1 100%;min-height:48px">Save feedback, don't start</button></div>
 </div>
 </div>
 <style>
@@ -341,14 +341,19 @@ ul.xl{list-style:none;margin:0;padding:0}ul.xl:empty{display:none}
  <div class="rv"><p style="margin:0 0 10px">Your profile, settings, original uploads and workout history and saved training examples are kept on this device, in this app's own storage. There are no ads and no tracking.</p>
  <p style="margin:0">Nothing is synced or backed up, so export your history now and then.</p></div>
  <h3 class="hh">What gets sent</h3>
- <div class="rv"><p style="margin:0">Your workouts, history and profile are not sent anywhere. Typed workouts are read on your phone. The app loads its fonts from Google Fonts, and keyboard dictation is handled by your phone under its own settings.</p></div>
+ <div class="rv"><p style="margin:0">Your workouts, history and profile are not sent anywhere. Typed workouts are read on your phone, and only sent anywhere if you turn on Parsing feedback below. The app loads its fonts from Google Fonts, and keyboard dictation is handled by your phone under its own settings.</p></div>
  <h3 class="hh">Training examples</h3>
  <div class="rv"><p style="margin:0 0 8px" id="exn"></p>
  <p style="margin:0 0 10px;color:var(--mut)">Each typed workout you read is kept here with the app's first draft and the version you started with. They stay on this device and are only used if you export them, to help improve the reader.</p>
  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="origb" id="exon"></button><button class="origb" id="exgo">Export</button><button class="origb" id="exall" hidden>Export all again</button><button class="origb" id="exdel" style="color:var(--acc)">Delete all</button></div>
  <p style="margin:10px 0 0;color:var(--mut)" id="exst" aria-live="polite"></p></div>
+ <h3 class="hh">Parsing feedback</h3>
+ <div class="rv"><p style="margin:0 0 10px;color:var(--mut)">When on, each typed workout you accept is sent to a form you own: what you typed, what the reader produced, and what you started with. Cancel sends nothing.</p>
+ <button class="origb" id="fbon"></button><p style="margin:10px 0 0;color:var(--mut)" id="fbst" aria-live="polite"></p></div>
  <h3 class="hh">Feedback</h3>
  <div class="rv"><p style="margin:0">Questions, bugs or ideas? Email <a href="mailto:Donotcross03@gmail.com?subject=Instant%20Workout%20feedback" style="color:var(--acc);font-weight:700">Donotcross03@gmail.com</a></p></div>
+ <h3 class="hh">Version</h3>
+ <div class="rv"><p style="margin:0" id="ver"></p></div>
  <h3 class="hh">Good to know</h3>
  <div class="rv"><p style="margin:0">Clearing your browser data removes what is kept on this device. Accounts, sync across devices and sharing are not part of the app yet.</p></div>
 </div>
@@ -761,7 +766,8 @@ function grab(p){
   eq=/^k/.test(e[1])?'kb':/^d/.test(e[1])?'db':'bb';
   if(b===undefined&&/^(?:kettle ?bells|dumb ?bells|kbs|dbs)$/.test(e[1]))b=2;
   if(w===undefined){
-   const a=p.match(new RegExp(num+'\\s*[- ]?\\s*'+EQW+'\\b'))||p.match(new RegExp('\\b'+EQW+'\\s*(?:at|@)?\\s*'+num+'\\b'));
+   // "5 kb snatches": a number before the gear word with an exercise after it is a rep count, not a weight
+   const a=p.match(new RegExp(num+'\\s*[- ]?\\s*'+EQW+'\\b(?!\\s+[a-z])'))||p.match(new RegExp('\\b'+EQW+'\\s*(?:at|@)?\\s*'+num+'\\b'));
    if(a){w=+a.slice(1).find(x=>/^[\d.]+$/.test(x));p=p.replace(a[0],' ')}
    else if(m=p.match(new RegExp('(?:^|\\s)(?:at\\s+|@\\s*)?'+num+'\\s*$'))){w=+m[1];p=p.replace(m[0],' ')}
   }
@@ -1031,7 +1037,7 @@ A number emoji before a move can be its rep count or just list numbering: decide
 Credit: if the post shows who made it (an account name at the start of a caption, an @handle, "by", "via" or "credit"), return that account as credit without the @ (letters, digits, dots and underscores only); otherwise null. Rules: ignore hashtags, likes and app buttons, and any username that is not the workout's author. Exercise names short and singular, e.g. "Goblet squat", keep notes like "(each side)". reps is null when not shown. Never invent weight: use null unless shown. If a time or number of rounds is not shown, pick a sensible value (AMRAP 720 s; EMOM 10 rounds of 60 s; 3 rounds) and say so in assumptions. List every other guess in assumptions, one short plain sentence each.`;
 
 function stageReview(snap0,src,notes){
- reviewSnap=snap0||null;lastNotes=notes||[];$('rvsrc').textContent=src||'';$('rvcancel').textContent=snap0?'Cancel':'Back';
+ reviewSnap=snap0||null;lastNotes=notes||[];$('rvfb').hidden=!CUR;$('rvsrc').textContent=src||'';$('rvcancel').textContent=snap0?'Cancel':'Back';
  renderReview();$('review').hidden=false;$('review').scrollTop=0;
 }
 const rvc=()=>{dedupeWarm(null);save();renderHome();renderReview()};
@@ -1474,10 +1480,12 @@ function startEx(p,imgs,text){CUR={id:'e'+Date.now().toString(36)+Math.random().
 const shrink=u=>new Promise(r=>{const im=new Image();im.onload=()=>{const k=Math.min(1,1000/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',.7))};im.onerror=()=>r(u);im.src=u});
 // Called when you tap Start workout: what is on the review screen now is the corrected version.
 async function recEx(){
- const c=CUR;CUR=null;if(!c||!exOn()||EX.length>=EXMAX)return;
+ const c=CUR;CUR=null;if(!c)return;
  let fin;try{fin=toParse()}catch(e){return}
  if(!fin.items.length)return;
  if(JSON.stringify(S.warm)===c.warm0)fin.warmup=c.draft.warmup;
+ fbQueue(c,fin);
+ if(!exOn()||EX.length>=EXMAX)return;
  try{
   const imgs=[];for(const u of c.imgs)imgs.push(await shrink(u));
   if(imgs.length)await idb.put('exi:'+c.id,imgs);
@@ -1485,6 +1493,53 @@ async function recEx(){
   await idb.put('ex',EX);paintEx();
  }catch(e){}
 }
+// ---------- parsing feedback: one row per typed workout you accept, sent to your own Google Form ----------
+// Correct = you accepted it unchanged; corrected = you changed something first (both versions are sent). Cancel sends nothing.
+const APP_VER='2026-12-20c';
+const FB={url:'https://docs.google.com/forms/d/e/1FAIpQLSfaVAP6QBUUNHEjTZQph9UtNQi94UwFQnGocLkxX91TBqBJxQ/formResponse',f:{when:'entry.1184553673',ver:'entry.1918205693',input:'entry.1178902490',verdict:'entry.1390926158',changes:'entry.1472007713',parsed:'entry.82092753',final:'entry.1088935146',notes:'entry.1170894518'}};
+const FBK='iw_fb_on',FBQ='iw_fq';
+$('ver').textContent='Version '+APP_VER;
+const fbOn=()=>{try{return localStorage.getItem(FBK)==='1'}catch(e){return false}};
+const fbQ=()=>{try{return JSON.parse(localStorage.getItem(FBQ)||'[]')}catch(e){return []}};
+const fbPut=q=>{try{localStorage.setItem(FBQ,JSON.stringify(q.slice(-200)))}catch(e){}};
+const fbItem=o=>[o.reps,o.n,o.seconds&&o.seconds+'s',o.meters&&o.meters+'m',o.side&&'('+o.side+')',o.everySec&&'every '+o.everySec+'s'].filter(Boolean).join(' ');
+function fbDiff(a,b){
+ const d=[];
+ for(const k of ['title','credit','rounds','windowSec','targetRounds','restSec','roundEverySec','ladder','equipment','weight','unit','bells','warmup']){
+  const x=JSON.stringify(a[k]==null?null:a[k]),y=JSON.stringify(b[k]==null?null:b[k]);if(x!==y)d.push(k+': '+x+' -> '+y)}
+ const x=a.items.map(fbItem).join('; '),y=b.items.map(fbItem).join('; ');if(x!==y)d.push('activities: '+x+' -> '+y);
+ return d;
+}
+function fbQueue(c,fin){
+ if(!fbOn())return;
+ const d=fbDiff(c.draft,fin),q=fbQ();
+ q.push({when:c.ts,ver:APP_VER,input:c.text,verdict:d.length?'corrected':'correct',changes:d.join('\n'),parsed:JSON.stringify(c.draft),final:JSON.stringify(fin),notes:(lastNotes||[]).join(' | ')});
+ fbPut(q);paintFb();fbFlush();
+}
+let fbBusy=false;
+async function fbFlush(){
+ if(fbBusy||!fbOn()||!FB.url)return;
+ fbBusy=true;
+ try{
+  let q=fbQ();
+  while(q.length){
+   const body=new URLSearchParams();
+   for(const [k,v] of Object.entries(q[0]))if(FB.f[k])body.set(FB.f[k],v);
+   // The form does not answer cross-site requests, so a reply cannot be read; a network failure throws and the row stays queued
+   await fetch(FB.url,{method:'POST',mode:'no-cors',body});
+   q=fbQ();q.shift();fbPut(q);
+  }
+ }catch(e){}
+ finally{fbBusy=false;paintFb()}
+}
+function paintFb(){
+ const n=fbQ().length;
+ $('fbon').textContent=fbOn()?'Sending: on':'Sending: off';
+ $('fbst').textContent=!FB.url?'Not connected to a form yet.':n?n+' waiting to send'+(navigator.onLine?'':' (offline)'):'Nothing waiting.';
+}
+$('fbon').addEventListener('click',()=>{try{localStorage.setItem(FBK,fbOn()?'0':'1')}catch(e){}paintFb();fbFlush()});
+$('rvfb').addEventListener('click',()=>{recEx();closeAll();renderHome();impMsg(fbOn()?'Feedback saved.':'Not sent: turn on Parsing feedback in About.')});
+window.addEventListener('online',fbFlush);paintFb();setTimeout(fbFlush,3000);
 function paintEx(){
  const n=EX.length,ed=EX.filter(x=>x.edited).length,left=EX.filter(x=>!x.x).length;
  $('exn').textContent=n?n+' saved, '+ed+' corrected by you.'+(n>=EXMAX?' Full: export and delete to keep saving.':''):'None saved yet.';
@@ -1620,7 +1675,7 @@ function parseLocal(raw){
  const structured=lines.filter(l=>/^\s*\d/.test(l)).length>=2;
  if(structured)for(let i=0;i<lines.length;i++)lines[i]=lines[i].replace(/^З(?=\s+[а-яіїєґё])/,'3');
  raw=lines.join('\n');
- let t=' '+fromCyrillic(String(raw).toLowerCase()).replace(/\s*\n\s*/g,' ¶ ').replace(/[()\[\]]/g,' ').replace(/(\d+):(\d\d)\b/g,(m,a,b)=>(+a*60+ +b)+' seconds').replace(/\bone[\s-](arm|hand|leg)(ed)?\b/g,'single-$1').replace(/\b(?:two|2)[\s-](hand|arm)(ed)?\b/g,'dbl$1')+' ';
+ let t=' '+fromCyrillic(String(raw).toLowerCase()).replace(/\s*\n\s*/g,' ¶ ').replace(/[()\[\]（）]/g,' ').replace(/(\d+):(\d\d)\b/g,(m,a,b)=>(+a*60+ +b)+' seconds').replace(/\bone[\s-](arm|hand|leg)(ed)?\b/g,'single-$1').replace(/\b(?:two|2)[\s-](hand|arm)(ed)?\b/g,'dbl$1')+' ';
  t=' '+fixSpeech(t).replace(/\bdbl(hand|arm)\b/g,'two-$1').replace(LEADRE,'')+' ';
  t=t.replace(/\b(\d+) ?[x×] ?(?=[a-z])(?!(?:rounds?|sets?)\b)/g,'$1 ').replace(/([a-z]) [x×] ?(\d+)(?= |$)(?! ?(?:seconds?|secs?|minutes?|mins?)\b)/g,'$1 x$2 reps ,');
  t=t.replace(/[!?]+/g,' ').replace(/clean and (press|jerk)/g,'clean & $1');
@@ -1649,10 +1704,13 @@ function parseLocal(raw){
  if(emom){every=every||60;
   if(m=cut(new RegExp('\\bemom (?:for )?(\\d+)(?: ?(?:minutes?|mins?))?\\b'))||cut(/\b(\d+)[ -]?(?:minutes?|mins?) emom\b/))total=+m[1]*60;else cut(/\bemom\b/)}
  if(m=cut(new RegExp('\\b'+N+'[ -]?'+U+' (?:time )?(?:cap|limit)\\b'))||cut(new RegExp('\\b(?:time )?(?:cap|limit)(?: of| at)? '+N+' ?'+U+'\\b'))||cut(new RegExp('\\bcapped at '+N+' ?'+U+'\\b'))||cut(new RegExp('\\b(?:in |finish )?(?:under|within|less than|no more than|max(?:imum)?(?: of)?) '+N+' ?'+U+'\\b')))cap=sec(+m[1],m[2]);
- if(m=cut(/\b(?:at least|aim for|target(?: of)?|goal(?: of)?) (\d+) rounds?\b/))goal=+m[1];
+ if(m=cut(/\b(?:at least|aim for|target(?: of)?|goal(?: of)?) (\d+) rounds?\b/)||cut(/\b(?:target|goal) rounds?(?: of| at least|:)? (\d+)\b/))goal=+m[1];
  if(cut(/\bno rest\b/))rest=0;
  else if(m=cut(new RegExp('\\brest(?:ing)?(?: for)? '+N+' ?'+U+'\\b'))||cut(new RegExp('\\b'+N+'[ -]?'+U+' (?:of )?rest\\b')))rest=sec(+m[1],m[2]);
- if(m=cut(new RegExp('\\b(\\d+) (?:rounds?|sets?) of '+N+' ?'+U+'\\b'))){R=+m[1];work=sec(+m[2],m[3])}
+ // "5 shadow boxing rounds 4 minutes each": a count, the move's name, then the length of each round
+ if((m=t.match(new RegExp('\\b(\\d+) ([a-z][a-z -]*?) rounds?,? (?:of )?'+N+' ?'+U+'(?: each)?\\b')))&&!/\b(?:of|for|every|at|rest)\b/.test(m[2])){R=+m[1];work=sec(+m[3],m[4]);t=t.replace(m[0],' , '+m[2]+' , ')}
+ else if(m=cut(new RegExp('\\b(\\d+) rounds?,? '+N+' ?'+U+' each\\b'))){R=+m[1];work=sec(+m[2],m[3])}
+ else if(m=cut(new RegExp('\\b(\\d+) (?:rounds?|sets?) of '+N+' ?'+U+'\\b'))){R=+m[1];work=sec(+m[2],m[3])}
  else if(m=cut(new RegExp('\\b(\\d+) ?(?:x|by) '+N+' ?'+U+'(?: rounds?)?\\b'))){R=+m[1];work=sec(+m[2],m[3])}
  else if(m=cut(new RegExp('\\b'+N+'[ -]?'+U+' rounds?\\b'))){work=sec(+m[1],m[2])}
  if(m=cut(new RegExp('\\bwork(?: for)? '+N+' ?'+U+'\\b'))||cut(new RegExp('\\b'+N+'[ -]?'+U+' (?:of )?work\\b')))work=sec(+m[1],m[2]);
@@ -1671,7 +1729,10 @@ function parseLocal(raw){
  for(let p of t.split(/[,;:¶\n]+|\.(?!\d)|\b(?:and then|then|and|followed by|plus)\b/)){
   const startsWithCount=/^\s*\d/.test(p);
   let s=0,d=0,side=null,q;
-  if(q=p.match(/\beach (?:side|arm|leg)\b|\bper (?:side|arm|leg)\b/)){side='each';p=p.replace(q[0],' ')}
+  if(q=p.match(/\beach (?:side|arm|leg|hand)\b|\bper (?:side|arm|leg|hand)\b/)){side='each';p=p.replace(q[0],' ')}
+  p=p.replace(/\bboth (?:hands?|arms?|sides)\b/g,' ').replace(/\bsingle\b(?!-| ?(?:kettlebell|dumbbell|kb|db|bell))/g,' ');
+  // "(single, each hand)" after a move: the qualifier is its own piece
+  if(side&&!p.replace(/\s+/g,'').length&&items.length){items[items.length-1].side=side;continue}
   if(q=p.match(/\balt(?:ernating|ernate)?\b/)){side=side||'alt';p=p.replace(q[0],' ')}
   if(q=p.match(new RegExp('\\b'+N+' ?(km|kilometers?|meters?|metres?|m)\\b'))){d=Math.round(+q[1]*(/^k/.test(q[2])?1000:1));p=p.replace(q[0],' ')}
   if(q=p.match(new RegExp('\\b'+N+'[ -]?'+U+'\\b'))){s=sec(+q[1],q[2]);p=p.replace(q[0],' ')}
