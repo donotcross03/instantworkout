@@ -1339,7 +1339,7 @@ function compile(){
   prepDone=true;
   withBlock(i,()=>{
    const unl=rounds()===0;
-   bl[i]={n:W.indexOf(i)+1,win:S.w.win||0,unl,pace:pace(),goal:goalRounds(),ev:S.w.ev||0,rounds:rounds(),lad:S.w.lad,head:wkHead(),gen:1,name:b.name||''};
+   bl[i]={n:W.indexOf(i)+1,win:S.w.win||0,unl,pace:pace(),goal:goalRounds(),ev:S.w.ev||0,rounds:rounds(),lad:S.w.lad,head:wkHead(),gen:1,name:b.name||'',tot:(()=>{const e=S.w.ev||(b.list.filter(o=>o.n.trim()).length===1?b.list.find(o=>o.n.trim()).ev:0)||0;return e&&S.w.win?Math.floor(S.w.win/e):0})()};
    const st=unl?roundSteps(1):fixedSteps();
    st.forEach(s=>{s.bi=i});if(st.length)st[0].first=true;
    steps.push(...st);
@@ -1381,12 +1381,12 @@ function rwNext(auto){
  const more=()=>(cb&&cb.unl)||RW.steps.slice(RW.i+1).some(x=>x.k==='work');
  if(!auto&&cur&&cur.k==='work'&&!cur.d&&cur.slot){
   const rem=cur.slot-(rwEl()-RW.stepAt)/1000;
-  if(rem>=1&&more())RW.steps.splice(RW.i+1,0,{k:'rest',d:Math.round(rem),bi:cur.bi});
+  if(rem>=1&&more())RW.steps.splice(RW.i+1,0,{k:'rest',d:Math.round(rem),bi:cur.bi,round:cur.round});
  }
  // A round that starts every interval: whatever is left of the interval when the last move ends is rest
  if(cb&&cb.ev&&cur.k==='work'&&cur.idx===cur.cnt-1&&RW.roundAt!==null){
   const rem=cb.ev-(rwEl()-RW.roundAt)/1000;
-  if(rem>=1&&more())RW.steps.splice(RW.i+1,0,{k:'rest',d:Math.round(rem),bi:cur.bi})}
+  if(rem>=1&&more())RW.steps.splice(RW.i+1,0,{k:'rest',d:Math.round(rem),bi:cur.bi,round:cur.round})}
  RW.i++;
  while(RW.steps[RW.i]&&RW.steps[RW.i].k==='bend')RW.i++;
  rwFill();
@@ -1453,9 +1453,16 @@ function rwTick(){
 }
 function rwClock(){
  const el=rwEl(),s=RW.steps[RW.i];
+ if(s&&s.k==='warm'){
+  // warm-up / cool-down: count down what is left of this section
+  let left=Math.max(0,s.d-(el-RW.stepAt)/1000);
+  for(let j=RW.i+1;j<RW.steps.length&&RW.steps[j].k==='warm'&&RW.steps[j].role===s.role;j++)left+=RW.steps[j].d||0;
+  $('rwclock').textContent=fmt(Math.max(0,Math.ceil(left)));$('rwcap').textContent='Time left';
+ }else{
  const m=RW.win?(RW.bAt!==null?el-RW.bAt:0):rwMain();
  $('rwclock').textContent=fmt(RW.win?Math.max(0,Math.ceil((RW.win-m)/1000)):Math.floor(m/1000));
  $('rwcap').textContent=RW.win?(RW.unl?'Time left':'Time limit '+fmt(RW.win/1000)+' · counting down'):'Stopwatch';
+ }
  {const pc=RW.pace,pe=$('rwpace');
   if(pc&&s&&s.k==='work'&&RW.roundAt!==null){
    const rs=Math.floor((el-RW.roundAt)/1000),over=rs>pc.round;
@@ -1487,9 +1494,9 @@ function rwDraw(){
  let label='Next';
  if(s.k==='warm'){$('rwname').textContent=s.n;$('rwmeta').textContent=(s.role==='cooldown'?'Cool-down ':'Warm-up ')+(s.wi+1)+' of '+s.wn;$('rwprog').textContent='';label='Skip'}
  else if(s.k==='prep'){const f=R.steps.slice(R.i).find(x=>x.k==='work');$('rwname').textContent='Get ready';$('rwmeta').textContent='';$('rwprog').textContent=f?'First: '+f.n+' · '+rwRepsText(f):'';$('rwreps').textContent=fmt(s.d);label='Skip'}
- else if(s.k==='rest'){$('rwname').textContent='Rest';$('rwmeta').textContent='';$('rwprog').textContent=nextWork?'Next: '+nextWork.n+' · '+rwRepsText(nextWork):'';$('rwreps').textContent=fmt(s.d);label='Skip rest'}
+ else if(s.k==='rest'){$('rwname').textContent='Rest';$('rwmeta').textContent='';{const rb=R.bl[s.bi],rn=s.round&&rb&&(rb.rounds||rb.tot)?'Round '+s.round+' of '+(rb.rounds||rb.tot)+' done · ':'';$('rwprog').textContent=nextWork?rn+'Next: '+nextWork.n+' · '+rwRepsText(nextWork):rn.replace(/ · $/,'')}$('rwreps').textContent=fmt(s.d);label='Skip rest'}
  else{
-  const bb=R.bl[s.bi]||{rounds:rounds(),lad:S.w.lad},Rn=bb.rounds;
+  const bb=R.bl[s.bi]||{rounds:rounds(),lad:S.w.lad},Rn=bb.rounds||bb.tot||0;
   $('rwname').textContent=s.n;$('rwreps').textContent=rwRepsText(s);$('rwmeta').textContent=meta(s.o);
   $('rwprog').textContent=[(Rn===1&&s.cnt===1)?'':(bb.lad?'Rung ':'Round ')+s.round+(Rn?' of '+Rn:RW.goal?' · target '+RW.goal+'+':''),s.cnt>1?'Move '+(s.idx+1)+' of '+s.cnt:''].filter(Boolean).join(' · ');
   const gk=guideKey(s.o);$('rwhow').hidden=!gk;$('rwhow').dataset.how=gk;
@@ -1497,7 +1504,11 @@ function rwDraw(){
  }
  $('rwdone').textContent=ready?'Start':paused?'Paused':label;
  $('rwdone').disabled=paused;
- const up=R.steps.slice(R.i+1,R.i+5).map(x=>(x.first&&x.k!=='prep'&&((x.k==='warm'&&x.role==='cooldown')||(x.bi!=null&&x.bi!==(s&&s.bi)))?'<li class="blk">'+(x.k==='warm'?'Cool-down':'Block '+R.bl[x.bi].n+' · '+esc(R.bl[x.bi].head))+'</li>':'')+(x.k==='rest'?'<li class="rt">Rest <small>'+fmt(x.d)+'</small></li>':x.k==='prep'?'<li>Get ready <small>'+fmt(x.d)+'</small></li>':x.k==='warm'?'<li>'+esc(x.n)+' <small>warm-up '+fmt(x.d)+'</small></li>':'<li>'+esc(x.n)+' <small>'+esc(rwRepsText(x))+'</small></li>')).join('');
+ const upl=[];{const seen={};if(s&&s.bi!=null)seen[s.bi]=s.round;for(let j=R.i+1;j<R.steps.length&&upl.length<5;j++){const x=R.steps[j];if(x.k==='bend')continue;
+  // an endless block (AMRAP / EMOM) repeats forever: list one round of it, then go on to what follows
+  if(x.bi!=null&&R.bl[x.bi]&&R.bl[x.bi].unl&&x.round!=null){if(seen[x.bi]===undefined)seen[x.bi]=x.round;else if(seen[x.bi]!==x.round)continue}
+  upl.push(x)}}
+ const up=upl.map(x=>(x.first&&x.k!=='prep'&&((x.k==='warm'&&x.role==='cooldown')||(x.bi!=null&&x.bi!==(s&&s.bi)))?'<li class="blk">'+(x.k==='warm'?'Cool-down':'Block '+R.bl[x.bi].n+' · '+esc(R.bl[x.bi].head))+'</li>':'')+(x.k==='rest'?'<li class="rt">Rest <small>'+fmt(x.d)+'</small></li>':x.k==='prep'?'<li>Get ready <small>'+fmt(x.d)+'</small></li>':x.k==='warm'?'<li>'+esc(x.n)+' <small>'+(x.role==='cooldown'?'cool-down ':'warm-up ')+fmt(x.d)+'</small></li>':'<li>'+esc(x.n)+' <small>'+esc(rwRepsText(x))+'</small></li>')).join('');
  $('rwnext').innerHTML=up?'<h3>Coming up</h3><ul>'+up+'</ul>':'';
  rwClock();
 }
@@ -1640,7 +1651,7 @@ async function recEx(keep){
 }
 // ---------- parsing feedback: one row per typed workout you accept, sent to your own Google Form ----------
 // Correct = you accepted it unchanged; corrected = you changed something first (both versions are sent). Cancel sends nothing.
-const APP_VER='v2-dev-5';
+const APP_VER='v2-dev-7';
 const FB={url:'https://docs.google.com/forms/d/e/1FAIpQLSfaVAP6QBUUNHEjTZQph9UtNQi94UwFQnGocLkxX91TBqBJxQ/formResponse',f:{when:'entry.1184553673',ver:'entry.1918205693',input:'entry.1178902490',verdict:'entry.1390926158',changes:'entry.1472007713',parsed:'entry.82092753',final:'entry.1088935146',notes:'entry.1170894518'}};
 const FBK='iw2_fb_on',FBQ='iw2_fq';
 $('ver').textContent='Version '+APP_VER;
