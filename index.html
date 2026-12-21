@@ -1651,7 +1651,7 @@ async function recEx(keep){
 }
 // ---------- parsing feedback: one row per typed workout you accept, sent to your own Google Form ----------
 // Correct = you accepted it unchanged; corrected = you changed something first (both versions are sent). Cancel sends nothing.
-const APP_VER='v2-dev-7';
+const APP_VER='v2-dev-8';
 const FB={url:'https://docs.google.com/forms/d/e/1FAIpQLSfaVAP6QBUUNHEjTZQph9UtNQi94UwFQnGocLkxX91TBqBJxQ/formResponse',f:{when:'entry.1184553673',ver:'entry.1918205693',input:'entry.1178902490',verdict:'entry.1390926158',changes:'entry.1472007713',parsed:'entry.82092753',final:'entry.1088935146',notes:'entry.1170894518'}};
 const FBK='iw2_fb_on',FBQ='iw2_fq';
 $('ver').textContent='Version '+APP_VER;
@@ -1983,7 +1983,7 @@ function parseMulti(raw){
   if(s.pre&&!SEGCUE.test(s.text))continue;
   const p=parseLocal(s.text);
   if(!p||!(p.items||[]).some(o=>o.reps||o.seconds||o.meters))continue;
-  out.push({role:'work',name:s.name,p});
+  out.push({role:'work',name:/^Block \d+$/.test(s.name||'')?'':s.name,p});
  }
  const works=out.filter(x=>x.role==='work');
  if(!works.length||works.length<2&&!out.some(x=>x.role!=='work'))return null;
@@ -2007,8 +2007,31 @@ function applyMulti(mp){
  notes.push('Read as '+works.length+' work block'+(works.length>1?'s':'')+(wu?', a warm-up':'')+(cd?' and a cool-down':'')+'. Check the order and the rest between blocks.');
  return notes;
 }
-function readLocal(text){
- const mp=parseMulti(text),p=mp?mp.parts.find(x=>x.role==='work').p:parseLocal(text);
+// spoken(): tidy up dictated text before reading it. Dictation has no line breaks and mishears gym words,
+// so: fix the usual mishearings, turn number words into digits, and start a new line at each section.
+function spoken(raw){
+ // number words become digits only in time phrases ("five min"); the rest is left to the main reader ("one arm swing")
+ const wn=s=>s.replace(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[\s-](one|two|three|four|five|six|seven|eight|nine)\b/gi,(m,a,b)=>NW[a.toLowerCase()]+NW[b.toLowerCase()]).replace(NWRE,m=>NW[m.toLowerCase()]);
+ let t=String(raw).replace(/\b((?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[\s-])?(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety))\s+(min(?:ute)?s?)\b/gi,(m,a,u)=>wn(a)+' '+u);
+ t=t.replace(/£\s*(\d+(?:\.\d+)?)/g,'$1 lb')
+  .replace(/(\d+\s*min(?:ute)?s?\s+)(?:mom|email|emo|e-mom|e mom)\b/gi,'$1emom').replace(/\b(?:emo|e-mom|eemom)\b/gi,'emom')
+  .replace(/\bsnitch(?:es)?\b/gi,'snatches').replace(/\bkettle[\s-]?bel+(s?)\b/gi,'kettlebell$1')
+  // "warm-up 5 min" -> "5 min warm-up", unless that time already belongs to the words before it or to what comes next
+  .replace(/\b(warm[\s-]?ups?|cool[\s-]?downs?)\s*[\-–—]?\s*(\d+(?:\.\d+)?)\s*min(?:ute)?s?\b(?!\s*(?:emom|amrap|of\b|warm|cool))/gi,(m,w,n,o,s)=>/\d\s*min(?:ute)?s?\s*$/i.test(s.slice(0,o))?m:n+' min '+w)
+  // "first / second / third section|block|part" (and a stray "3rd block") only mean "a new section starts here"
+  .replace(/[,;.]?\s*\b(?:first|second|third|fourth|fifth)\s+(?:section|block|part)\b(?:\s*\d+(?:st|nd|rd|th)(?:\s+(?:block|section))?)?\s*[:\-–—]?/gi,'\n\n')
+  .replace(/(^|[\s,;.])block\s+(\d+|one|two|three|four|five)\s*[-–—:]?/gi,(m,p,n)=>p+'\n\nBlock '+(NW[n.toLowerCase()]||n)+':\n')
+  .replace(/[,;.]?\s*\b(?:closing|finishing|ending)\s+(?:off\s+)?with\b\s*/gi,'\n')
+  .replace(/(\d+(?:\.\d+)?\s*min(?:ute)?s?\s+(?:warm[\s-]?ups?|cool[\s-]?downs?))\s*[,;.]\s*(?=\S)/gi,'$1\n')
+  .replace(/[ \t]+(?=\d+(?:\.\d+)?\s*-?\s*min(?:ute)?s?\s+(?:warm[\s-]?ups?|cool[\s-]?downs?|emom|amrap)\b)/gi,'\n')
+  .replace(/[,;.]+[ \t]*\n/g,'\n')
+  // spoken order "snatches 5 each side" -> "5 snatches each side"
+  .replace(/\b([a-z][a-z-]*)\s+(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty)\s+((?:each|per|every)\s+(?:side|arm|leg|hand)|a\s+side)\b/gi,(m,w,n,e)=>/^(?:lbs?|kgs?|pounds?|kilos?|min|mins|minutes?|seconds?|secs?|rounds?|reps?|times|x|for|of|at|with|to|and|then|every|each|sets?)$/i.test(w)?m:(NW[n.toLowerCase()]||n)+' '+w+' '+e);
+ return t;
+}
+function readLocal(text0){
+ const text=text0,txt=spoken(text0);
+ const mp=parseMulti(txt),p=mp?mp.parts.find(x=>x.role==='work').p:parseLocal(txt);
  if(!p){impMsg('Could not find any exercises in that. Try "5 rounds: 10 swings, 10 squats".',1);return}
  const snap0=JSON.stringify(S),notes=mp?applyMulti(mp):applyParsed(p).concat(p.assumptions);
  PREV_SRC=SRC;setSrc([{t:'txt',v:String(text).slice(0,4000)}]);startEx(p,[],String(text).slice(0,4000));
