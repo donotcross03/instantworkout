@@ -1195,12 +1195,12 @@ function workBody(i){return withBlock(i,()=>{
 function renderReview(){
  const wbs=S.blocks.map((b,i)=>b.role==='work'?i:-1).filter(i=>i>=0),vb=visBlocks();
  const tot=wbs.length;
- let h=`<div class="rv"><div class="big">${tot>1?tot+' blocks':esc(withBlock(wbs[0]!=null?wbs[0]:S.ab,wkHead))}</div>${S.title?`<div class="note">${esc(S.title)}</div>`:''}${tot===1&&withBlock(wbs[0]!=null?wbs[0]:S.ab,wkDetail)?`<div class="note">${esc(withBlock(wbs[0]!=null?wbs[0]:S.ab,wkDetail))}</div>`:''}</div>`;
+ let h=`<div class="rv"><div class="big">${tot>1?tot+' blocks':esc(withBlock(wbs[0]!=null?wbs[0]:S.ab,wkHead)||'Workout')}</div>${S.title?`<div class="note">${esc(S.title)}</div>`:''}${tot===1&&withBlock(wbs[0]!=null?wbs[0]:S.ab,wkDetail)?`<div class="note">${esc(withBlock(wbs[0]!=null?wbs[0]:S.ab,wkDetail))}</div>`:''}</div>`;
  h+=`<h3>Credit</h3><div class="rv"><div class="xr" style="border:0"><span style="color:var(--mut);font-weight:700">@</span><input data-cr="1" value="${esc(S.credit||'')}" placeholder="Account this workout came from" aria-label="Credit, the account this workout came from" autocomplete="off" autocapitalize="off"></div></div>`;
  h+='<h3>Blocks</h3>';
  vb.forEach((i,k)=>{
   const b=S.blocks[i],wk=b.role==='work',open=OPENB.has(b);
-  const lab=wk?(wbs.indexOf(i)+1)+' · '+esc(b.name?b.name+' · ':'')+esc(withBlock(i,wkHead)):(b.role==='warmup'?'Warm-up':'Cool-down')+' · '+fmt(b.list.reduce((a,o)=>a+(o.s||0),0));
+  const lab=wk?[wbs.indexOf(i)+1,esc(b.name||''),esc(withBlock(i,wkHead))].filter(Boolean).join(' · '):(b.role==='warmup'?'Warm-up':'Cool-down')+' · '+fmt(b.list.reduce((a,o)=>a+(o.s||0),0));
   // Activities at a glance, unless they only repeat the block's own name ("Warm-up" holding one "Warm-up" activity)
   const nk=s=>String(s).toLowerCase().replace(/[^a-z0-9а-яіїєґё]/g,''),own=new Set([nk(b.name||''),nk(b.role==='warmup'?'Warm-up':b.role==='cooldown'?'Cool-down':'Block'),nk(b.role)]);
   const al=b.list.filter(o=>o.n.trim()),glance=o=>esc(o.n)+(wk?(o.r?'':(o.s?' '+fmt(o.s):o.m?' '+o.m+'m':'')):' '+fmt(o.s)),gl=o=>wk&&o.r?o.r+' '+esc(o.n):glance(o);
@@ -1361,7 +1361,7 @@ function wkHead(){
  if(k==='emom')return 'EMOM '+fmt(w.win);
  if(k==='amrap')return 'AMRAP '+fmt(w.win)+(w.goal?' · '+w.goal+'+ rounds':'');
  if(k==='ladder')return 'Ladder '+w.lad.start+' → '+w.lad.stop;
- return R+(R===1?' round':' rounds');
+ return R===1?'':R+' rounds';
 }
 function wkDetail(){
  const w=S.w,R=rounds(),b=[];
@@ -1549,7 +1549,7 @@ function rwDraw(){
  const R=RW,s=R.steps[R.i],ready=R.state==='ready',paused=R.state==='pause';
  rwFill();
  const hb=RW.bl[s&&s.bi!=null?s.bi:(RW.curB!=null?RW.curB:(R.steps.find(x=>x.bi!=null)||{}).bi)];
- $('rwfmt').textContent=(s&&s.k==='warm'?(s.role==='cooldown'?'Cool-down':'Warm-up'):(hb?(R.nb>1?'Block '+hb.n+' of '+R.nb+' · ':'')+hb.head:wkHead()))+(S.title?' · '+S.title:'');$('rwcred').hidden=!S.credit;$('rwcred').textContent=S.credit?'Workout by @'+S.credit:'';
+ $('rwfmt').textContent=(s&&s.k==='warm'?(s.role==='cooldown'?'Cool-down':'Warm-up'):[(hb?(R.nb>1?'Block '+hb.n+' of '+R.nb:'')+(R.nb>1&&hb.head?' · ':'')+hb.head:wkHead())||(S.title?'':'Workout')].join(''))+(S.title&&(s&&s.k==='warm'||hb&&(R.nb>1||hb.head)||wkHead())?' · ':'')+(S.title||'');$('rwcred').hidden=!S.credit;$('rwcred').textContent=S.credit?'Workout by @'+S.credit:'';
  $('rwpause').textContent=paused?'Resume':'Pause';$('rwpause').hidden=ready;$('rwback').style.visibility=ready?'':'hidden';$('rwstopb').hidden=ready;
  
  $('rwcard').className=s&&(s.k==='rest')?'rest':s&&(s.k==='warm'||s.k==='prep')?'warm':'';
@@ -1559,11 +1559,11 @@ function rwDraw(){
  let label='Next';
  if(s.k==='warm'){$('rwname').textContent=s.n;$('rwmeta').textContent=(s.role==='cooldown'?'Cool-down ':'Warm-up ')+(s.wi+1)+' of '+s.wn;$('rwprog').textContent='';label='Skip'}
  else if(s.k==='prep'){const f=R.steps.slice(R.i).find(x=>x.k==='work');$('rwname').textContent='Get ready';$('rwmeta').textContent='';$('rwprog').textContent=f?'First: '+f.n+' · '+rwRepsText(f):'';$('rwreps').textContent=fmt(s.d);label='Skip'}
- else if(s.k==='rest'){$('rwname').textContent='Rest';$('rwmeta').textContent='';{const rb=R.bl[s.bi],rn=s.round&&rb&&(rb.rounds||rb.tot)?'Round '+s.round+' of '+(rb.rounds||rb.tot)+' done · ':'';$('rwprog').textContent=nextWork?rn+'Next: '+nextWork.n+' · '+rwRepsText(nextWork):rn.replace(/ · $/,'')}$('rwreps').textContent=fmt(s.d);label='Skip rest'}
+ else if(s.k==='rest'){$('rwname').textContent='Rest';$('rwmeta').textContent='';{const rb=R.bl[s.bi],rn=s.round&&rb&&(rb.rounds||rb.tot)>1?'Round '+s.round+' of '+(rb.rounds||rb.tot)+' done · ':'';$('rwprog').textContent=nextWork?rn+'Next: '+nextWork.n+' · '+rwRepsText(nextWork):rn.replace(/ · $/,'')}$('rwreps').textContent=fmt(s.d);label='Skip rest'}
  else{
   const bb=R.bl[s.bi]||{rounds:rounds(),lad:S.w.lad},Rn=bb.rounds||bb.tot||0;
   $('rwname').textContent=s.n;$('rwreps').textContent=rwRepsText(s);$('rwmeta').textContent=meta(s.o);
-  $('rwprog').textContent=[(Rn===1&&s.cnt===1)?'':(bb.lad?'Rung ':'Round ')+s.round+(Rn?' of '+Rn:RW.goal?' · target '+RW.goal+'+':''),s.cnt>1?'Move '+(s.idx+1)+' of '+s.cnt:''].filter(Boolean).join(' · ');
+  $('rwprog').textContent=[Rn===1?'':(bb.lad?'Rung ':'Round ')+s.round+(Rn?' of '+Rn:RW.goal?' · target '+RW.goal+'+':''),s.cnt>1?'Move '+(s.idx+1)+' of '+s.cnt:''].filter(Boolean).join(' · ');
   const gk=guideKey(s.o);$('rwhow').hidden=!gk;$('rwhow').dataset.how=gk;
   label=lastWork?'Finish':'Next';
  }
@@ -1619,10 +1619,10 @@ function openLogRW(completed,secs,R,timeUp){
  doneS.forEach(x=>{const q=x.bi+':'+x.round;if(per[q])per[q].d++});
  const rd=Object.values(per).filter(v=>v.t&&v.d===v.t).length;
  const fb=workIdx()[0]!=null?workIdx()[0]:S.ab;
- LD=withBlock(fb,()=>({goal:goalRounds()||0,id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),ts:new Date().toISOString(),title:S.title||'',credit:S.credit||'',wid:LASTW||'',fmt:wkKind(),v2:1,plan:S.w.win||0,secs:Math.floor(secs),completed:!!completed,
+ LD=withBlock(fb,()=>({goal:goalRounds()||0,id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),ts:new Date().toISOString(),title:S.title||'',credit:S.credit||'',wid:LASTW||'',fmt:wkKind(),v2:1,one:rounds()===1,plan:S.w.win||0,secs:Math.floor(secs),completed:!!completed,
   rounds:rd,eq:S.emom.eq||'',bells:S.emom.b===2?2:1,unit:S.unit,counted:doneS.reduce((a,x)=>a+(x.type==='reps'?(x.reps||0):0),0),effort:0,note:'',ex:[...seen.values()]}));
  $('logh').textContent=completed?(timeUp?'Time is up. How did it go?':'Done. How did it go?'):(timeUp?'Time limit reached. Save what you did?':'Stopped early. Save what you did?');
- $('logsub').textContent=withBlock(fb,wkHead)+(R.nb>1?' + '+(R.nb-1)+' more block'+(R.nb>2?'s':''):'')+' · '+fmt(LD.secs);
+ $('logsub').textContent=[withBlock(fb,wkHead)+(R.nb>1?' + '+(R.nb-1)+' more block'+(R.nb>2?'s':''):''),fmt(LD.secs)].filter(x=>x.trim()).join(' · ');
  renderLog();$('log').hidden=false;$('log').scrollTop=0;
  {const x=LD;if(gCfg().url)gAuto(x).then(ok=>{if(ok&&LD===x)renderLog()})}
 }
@@ -1717,7 +1717,7 @@ async function recEx(keep){
 }
 // ---------- parsing feedback: one row per typed workout you accept, sent to your own Google Form ----------
 // Correct = you accepted it unchanged; corrected = you changed something first (both versions are sent). Cancel sends nothing.
-const APP_VER='v2-dev-23';
+const APP_VER='v2-dev-24';
 const FB={url:'https://docs.google.com/forms/d/e/1FAIpQLSfaVAP6QBUUNHEjTZQph9UtNQi94UwFQnGocLkxX91TBqBJxQ/formResponse',f:{when:'entry.1184553673',ver:'entry.1918205693',input:'entry.1178902490',verdict:'entry.1390926158',changes:'entry.1472007713',parsed:'entry.82092753',final:'entry.1088935146',notes:'entry.1170894518'}};
 const FBK='iw2_fb_on',FBQ='iw2_fq';
 $('ver').textContent='Version '+APP_VER;
@@ -2262,7 +2262,7 @@ async function removeSession(id){
 const stL=(a,v)=>`<span class="stp"><button data-lg="${a}-" aria-label="Less">−</button><b>${v}</b><button data-lg="${a}+" aria-label="More">+</button></span>`;
 function renderLog(){
  const x=LD;let h='<div class="rv">';
- h+=`<div class="row2"><span>${x.fmt==='blk'?'Blocks completed':x.fmt==='sets'?'Sets completed':'Rounds completed'}</span>${stL('rd',x.rounds)}</div>`;
+ if(!(x.one||(x.fmt==='rounds'&&x.rounds===1&&x.completed)))h+=`<div class="row2"><span>${x.fmt==='blk'?'Blocks completed':x.fmt==='sets'?'Sets completed':'Rounds completed'}</span>${stL('rd',x.rounds)}</div>`;
  h+=`<div class="row2"><span>Time</span><b>${fmt(x.secs)}${x.completed?'':' · stopped early'}</b></div>`;
  if(x.counted)h+=`<div class="row2"><span>Reps you counted</span><b>${x.counted}</b></div>`;
  if(x.g&&(x.g.hr||x.g.kcal))h+=`<div class="row2"><span>From Garmin</span><b>${[x.g.hr?Math.round(x.g.hr)+' bpm':'',x.g.kcal?Math.round(x.g.kcal)+' cal':''].filter(Boolean).join(' · ')}</b></div>`;
@@ -2306,7 +2306,7 @@ function renderHist(){
  if(!HIST.length)h+='<p class="note" style="margin-top:18px;color:var(--mut)">Nothing logged yet. After a workout you get a short form with the reps and weights pre-filled.</p>';
  h+=HIST.map(x=>{
   const open=openHid===x.id,rl=x.fmt==='blk'?'blocks':'rounds';
-  const meta=[FNAME[x.fmt]||'',x.credit?'by @'+x.credit:'',fmt(x.secs||0)+(x.completed||!x.plan?'':' of '+fmt(x.plan||0)),x.rounds?x.rounds+' '+rl:'',x.g&&x.g.hr?Math.round(x.g.hr)+' bpm':'',x.g&&x.g.kcal?Math.round(x.g.kcal)+' cal':'',x.effort?'effort '+x.effort+'/5':''].filter(Boolean).join(' · ');
+  const meta=[FNAME[x.fmt]||'',x.credit?'by @'+x.credit:'',fmt(x.secs||0)+(x.completed||!x.plan?'':' of '+fmt(x.plan||0)),x.rounds&&!x.one&&!(x.fmt==='rounds'&&x.rounds===1)?x.rounds+' '+rl:'',x.g&&x.g.hr?Math.round(x.g.hr)+' bpm':'',x.g&&x.g.kcal?Math.round(x.g.kcal)+' cal':'',x.effort?'effort '+x.effort+'/5':''].filter(Boolean).join(' · ');
   let d='';
   if(open){
    d='<div class="hdet">'+(x.ex||[]).map(o=>`<p>${o.r?o.r+' × ':''}${esc(o.n)}${o.w?' · '+o.w+' '+esc(x.unit||'')+(x.bells===2?' each':''):''}</p>`).join('')
@@ -2383,7 +2383,7 @@ $('profrm').addEventListener('click',()=>{delete PROF.pic;saveProf();paintProf()
 $('profclear').addEventListener('click',()=>{PROF={};saveProf();openProf()});
 function renderHome(){
  const n=ACTS().map(o=>o.n);
- $('hcb').textContent=wkHead();
+ $('hcb').textContent=wkHead()||'Workout';
  $('hcs').textContent=(n.join(', ')||'No activities yet')+(S.title?' · '+S.title:'');
  $('hlast').hidden=false;paintProf();
  {const wk=Date.now()-7*864e5,w=HIST.filter(x=>new Date(x.ts).getTime()>=wk);$('hhs').textContent=HIST.length?w.length+' this week · '+HIST.length+' in total':'Nothing logged yet'}
