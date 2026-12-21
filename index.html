@@ -406,6 +406,14 @@ ul.xl{list-style:none;margin:0;padding:0}ul.xl:empty{display:none}
 #rwmeta{color:var(--mut);min-height:24px}#rwcard.rest #rwmeta{color:#fff}
 #rwnext h3{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:20px 0 6px}
 #rwnext ul{list-style:none;margin:0;padding:0}#rwnext li{padding:8px 0;border-top:1px solid var(--line)}#rwnext li small{color:var(--mut);margin-left:6px}#rwnext li.rt{color:var(--rest)}
+.rv.bk2{padding:6px 10px;margin-bottom:10px}.bk2 .bkh{margin-top:0}
+.bsel{flex:1;min-width:0;text-align:left;min-height:48px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bsel .bl{display:flex;flex-direction:column;min-width:0}.bsel .bl small{color:var(--mut);font-weight:400;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;line-height:1.3}.bsel .chev{color:var(--mut);flex:none}
+.bkbody{padding:2px 2px 8px}.bkbody .rv{border:0;background:transparent;box-shadow:none;padding:0;margin:0 0 4px}.bkbody h3{margin:14px 0 4px}
+.bsel.on{border-color:var(--acc)}.blab{color:var(--mut);border-color:transparent;background:transparent}
+.bk2.drag{position:relative;z-index:5;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.45);border-radius:12px;transition:none}
+.bk2:not(.drag){transition:transform .15s}
+#rwnext li.blk{color:var(--acc);font-size:12px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;padding-top:12px}
 #rwdone{flex:2;background:var(--work)!important;border-color:var(--work)!important;color:#fff;font-size:22px}
 #rwdone:disabled{opacity:.5}
 #rwcred{text-align:center;color:var(--mut);font-size:14px;margin-top:-2px}
@@ -494,7 +502,7 @@ const L=t=>t.split(',').map(n=>n.trim()).filter(Boolean).map(n=>({n,x:1}));
 const EQL={kb:['Kettlebell','KB'],db:['Dumbbell','DB'],bb:['Barbell','BB']};
 const QW={lb:{kb:[26,35,44,53,70,80],db:[15,25,35,50,70,80],bb:[45,65,95,135,185]},kg:{kb:[8,12,16,20,24,32],db:[7,10,15,20,25,35],bb:[20,40,60,80,100]}};
 // An exercise either follows the set-wide "All exercises" equipment/weight (no eq), is bodyweight (eq 'none'), or has its own.
-const eff=o=>{const e=S.emom;return o.eq==='none'?{eq:''}:!o.eq?{eq:e.eq||'',w:e.w,u:e.u,b:o.b||e.b}:{eq:o.eq,w:o.w,u:o.u,b:o.b}};
+const eff=o=>{const bk=S.blocks.find(b=>b.list&&b.list.includes(o)),e=(bk&&bk.emom)||S.emom;return o.eq==='none'?{eq:''}:!o.eq?{eq:e.eq||'',w:e.w,u:e.u,b:o.b||e.b}:{eq:o.eq,w:o.w,u:o.u,b:o.b}};
 function meta(o,sh){
  const r=eff(o),q=[],two=r.b===2&&(r.eq==='kb'||r.eq==='db');
  if(r.eq&&EQL[r.eq])q.push(sh?(two?'2× ':'')+EQL[r.eq][1]:(two?'Two '+EQL[r.eq][0].toLowerCase()+'s':EQL[r.eq][0]));
@@ -563,9 +571,41 @@ function openHow(k){
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const DEFW=()=>({on:true,list:[{n:'Push-ups',s:60},{n:'Core work',s:60}]});
 const warmSecs=()=>S.warm&&S.warm.on?S.warm.list.filter(o=>o.n.trim()).reduce((a,o)=>a+o.s,0):0;
-let S={warm:DEFW(),prep:10,sound:true,unit:'lb',title:'',
+// ---------- blocks ----------
+// A workout is an ordered list of blocks (any order; the role is only a label): one warm-up block, one or more work blocks, one cool-down block.
+//   warm-up / cool-down: {role,on,list:[{n,s}]}  (timed activities, shown only when on)
+//   work: {role:'work',name,w:{rounds,rest,win,lad,goal,ev},list:[Activity],gap}  gap = rest in seconds after the block
+// Optional data-only fields (never shown, never estimated): activity.kcal / kcalRep, block.kcal, workout.kcal / complexity.
+// S.w, S.emom.list, S.warm and S.cool are live views onto the block being edited (S.ab), so the editors work per block.
+// Gear (equipment, weight, bells) belongs to each work block: block.emom = {eq,w,u,b}. Its non-enumerable "list" is the block's activity list.
+const linkGear=b=>{b.emom=b.emom||{};Object.defineProperty(b.emom,'list',{configurable:true,enumerable:false,get:()=>b.list,set:v=>{b.list=v}});return b};
+const newWork=()=>linkGear({role:'work',name:'',w:{rounds:0,rest:0,win:600,lad:null,goal:0},list:[],gap:0});
+const addWork=b=>{const li=S.blocks.map(x=>x.role).lastIndexOf('work');S.blocks.splice(li+1,0,b);S.ab=li+1};
+function wire(o){
+ const g0=o.emom&&typeof o.emom==='object'?{...o.emom}:{};delete g0.list;
+ if(!Array.isArray(o.blocks)){
+  const wm=o.warm&&Array.isArray(o.warm.list)?o.warm:DEFW();
+  const main=newWork();main.w=o.w||main.w;main.list=(o.emom&&o.emom.list)||[];
+  o.blocks=[{role:'warmup',on:!!wm.on,list:wm.list},main,{role:'cooldown',on:false,list:[]}];
+  delete o.w;delete o.warm;
+ }
+ const B=o.blocks;
+ if(!B.some(b=>b.role==='warmup'))B.unshift({role:'warmup',on:false,list:[]});
+ if(!B.some(b=>b.role==='cooldown'))B.push({role:'cooldown',on:false,list:[]});
+ if(!B.some(b=>b.role==='work'))B.splice(B.length-1,0,newWork());
+ B.forEach(b=>{if(b.role==='work'){if(!b.emom)b.emom={...g0};linkGear(b)}});
+ if(!(o.ab>=0&&B[o.ab]&&B[o.ab].role==='work'))o.ab=B.findIndex(b=>b.role==='work');
+ delete o.emom;
+ const wb=()=>o.blocks[o.ab],role=r=>o.blocks.find(b=>b.role===r);
+ const def=(t,k,get,set)=>Object.defineProperty(t,k,{configurable:true,enumerable:false,get,set});
+ def(o,'w',()=>wb().w,v=>{wb().w=v});
+ def(o,'emom',()=>wb().emom,v=>{const e=wb().emom;for(const k of ['eq','w','u','b'])delete e[k];Object.assign(e,v&&{...v,list:undefined});delete e.list});
+ for(const [k,r] of [['warm','warmup'],['cool','cooldown']])def(o,k,()=>role(r),v=>{const b=role(r);b.on=!!v.on;b.list=v.list});
+ return o;
+}
+let S=wire({warm:DEFW(),prep:10,sound:true,unit:'lb',title:'',
   emom:{list:[{n:'Swings',s:60,ev:60,x:1},{n:'Goblet squat',s:60,ev:60,x:1}],eq:'kb'},
-  w:{rounds:0,rest:0,win:600,lad:null,goal:0}};
+  w:{rounds:0,rest:0,win:600,lad:null,goal:0}});
 const RWK=['ft','sets','cx'];
 
 const cl=(v,a,b)=>Math.min(b,Math.max(a,v));
@@ -611,7 +651,7 @@ function wake(on){
 }
 
 // ---------- setup UI ----------
-function save(){try{localStorage.setItem('roundclock',JSON.stringify(S))}catch(e){}}
+function save(){try{localStorage.setItem('roundclock2',JSON.stringify(S))}catch(e){}}
 function renderSetup(){
  $('shtitle').textContent='More settings';$('shsum').textContent='';$('pre').innerHTML='';
  $('fields').innerHTML=`<div class="st"><span>Get ready<small>Countdown before the first activity</small></span>
@@ -989,12 +1029,17 @@ function legacyToNew(p){
 }
 // Credit for the creator of a workout (an account name, shown as @name).
 const cleanCredit=v=>String(v==null?'':v).replace(/^[\s@]+/,'').replace(/[^A-Za-z0-9._]/g,'').slice(0,30);
-function applyParsed(p){
+function applyParsed(p,app){
  const notes=[];
  if(p.format){const r=legacyToNew(p);p=r.q;notes.push(...r.notes)}
  const items=(p.items||[]).filter(i=>i&&String(i.n||'').trim());
- S.title=p.title?String(p.title).slice(0,60):'';
- {const c=cleanCredit(p.credit);if(c)S.credit=c;else delete S.credit}
+ // a new workout starts as one work block; the warm-up setting carries over, the cool-down starts off
+ if(app)addWork(newWork());
+ else{const wm=S.blocks.find(b=>b.role==='warmup');S.blocks=[wm,newWork(),{role:'cooldown',on:false,list:[]}];S.ab=1}
+ if(!app){
+  S.title=p.title?String(p.title).slice(0,60):'';
+  {const c=cleanCredit(p.credit);if(c)S.credit=c;else delete S.credit}
+ }
  let lad=null;
  if(p.ladder&&!Array.isArray(p.ladder)&&+p.ladder.step&&+p.ladder.start>0&&+p.ladder.stop>0){
   lad={start:Math.round(p.ladder.start),step:Math.round(p.ladder.step),stop:Math.round(p.ladder.stop)};
@@ -1015,6 +1060,8 @@ function applyParsed(p){
   if(+i.seconds>0)it.s=cl(Math.round(i.seconds),1,7200);
   if(+i.meters>0)it.m=Math.min(99999,Math.round(i.meters));
   if(i.side==='alt'||i.side==='each')it.sd=i.side;
+  // data-only, never shown or estimated: kept only when the source gives them
+  if(+i.kcal>0)it.kcal=+i.kcal;if(+i.kcalRep>0)it.kcalRep=+i.kcalRep;
   if(+i.everySec>0)it.ev=cl(Math.round(i.everySec),5,3600);
   if(it.m)delete it.s;
   if(it.s&&it.ev&&it.ev<it.s)it.ev=it.s;
@@ -1038,16 +1085,19 @@ Credit: if the post shows who made it (an account name at the start of a caption
 
 function stageReview(snap0,src,notes){
  reviewSnap=snap0||null;lastNotes=notes||[];$('rvfb').hidden=!CUR;$('rvsrc').textContent=src||'';$('rvcancel').textContent=snap0?'Cancel':'Back';
+ // every block starts collapsed
  renderReview();$('review').hidden=false;$('review').scrollTop=0;
 }
 const rvc=()=>{dedupeWarm(null);save();renderHome();renderReview()};
 const KIND={reps:'Reps',time:'Time',dist:'Meters'};
 const wstp=(a,v)=>`<span class="stp"><button data-wk="${a}-" aria-label="Less">−</button><b>${v}</b><button data-wk="${a}+" aria-label="More">+</button></span>`;
 const tm=sec=>{const m=String(sec).trim().match(/^(\d+):(\d{1,2})$/);return m?+m[1]*60+ +m[2]:parseInt(sec,10)||0};
-function renderReview(){
- const w=S.w,e=S.emom,a=e.list,R=rounds(),ws=warmSecs();
- let h=`<div class="rv"><div class="big">${esc(wkHead())}</div>${S.title?`<div class="note">${esc(S.title)}</div>`:''}${wkDetail()?`<div class="note">${esc(wkDetail())}</div>`:''}</div>`;
- h+=`<h3>Credit</h3><div class="rv"><div class="xr" style="border:0"><span style="color:var(--mut);font-weight:700">@</span><input data-cr="1" value="${esc(S.credit||'')}" placeholder="Account this workout came from" aria-label="Credit, the account this workout came from" autocomplete="off" autocapitalize="off"></div></div>`;
+const OPENB=new WeakSet();   // blocks shown expanded on the review screen
+// One block's own editor: name, rest after, rounds, equipment and activities. Runs with that block as the active one.
+function workBody(i){return withBlock(i,()=>{
+ const w=S.w,e=S.emom,a=e.list,R=rounds(),g=S.blocks[i].gap||0;
+ let h=`<div class="xr" style="border:0"><input data-bn="1" value="${esc(S.blocks[i].name||'')}" placeholder="Name this block (optional)" aria-label="Block name" autocomplete="off"></div>`
+  +`<div class="row2"><span>Rest after this block<small style="display:block">Before the next part of the workout</small></span>${wstp('gap',g?fmt(g):'None')}</div>`;
  h+='<h3>Rounds</h3><div class="rv">';
  if(w.lad)h+=`<div class="row2"><span>Rounds<small style="display:block">Set by the ladder</small></span><b>${ladLen(w.lad)}</b></div>`;
  else h+=`<div class="row2"><span>Rounds<small style="display:block">${R?'':'As many as fit in the time limit'}</small></span>${wstp('rounds',R||'Max')}</div>`;
@@ -1064,7 +1114,7 @@ function renderReview(){
  h+='</div>';
  {
   const eq=e.eq||'',unit=e.u||S.unit,two=e.b===2,gear=eq==='kb'||eq==='db';
-  h+='<h3>Equipment</h3><div class="rv"><div class="wq">'+[['','Bodyweight'],['kb','Kettlebell'],['db','Dumbbell'],['bb','Barbell']].map(([k,t])=>`<button data-req="${k}"${k===eq?' class="sel"':''}>${t}</button>`).join('')+'</div>';
+  h+='<h3>Equipment'+'</h3><div class="rv"><div class="wq">'+[['','Bodyweight'],['kb','Kettlebell'],['db','Dumbbell'],['bb','Barbell']].map(([k,t])=>`<button data-req="${k}"${k===eq?' class="sel"':''}>${t}</button>`).join('')+'</div>';
   if(eq){
    const q=(QW[S.unit]||QW.lb)[eq]||[],miss=!e.w;
    h+=`<div class="row2" style="margin-top:10px"><span style="${miss?'color:var(--acc)':''}">Weight${miss?' · not set':''}</span><b>${e.w?e.w+' '+unit+(gear&&two?' each':''):'–'}</b></div>`;
@@ -1074,26 +1124,52 @@ function renderReview(){
   h+='<p class="note">Different gear per activity: More settings.</p></div>';
  }
  const pcz=pace();
- h+='<h3>Activities</h3><div class="rv">'+a.map((o,i)=>{
+ h+='<h3>Activities'+'</h3><div class="rv">'+a.map((o,i)=>{
   const k=actKind(o),val=k==='time'?fmt(o.s):k==='dist'?o.m:(o.r||'');
   return `<div class="xr2" data-row="${i}"><div class="xr"><button class="gr" data-gr="${i}" aria-label="Reorder ${esc(o.n)}: drag, or use up and down arrow keys">⠿</button><input data-rn="${i}" value="${esc(o.n)}" aria-label="Activity ${i+1}" autocomplete="off" autocapitalize="off"><button class="x" data-rx="${i}" aria-label="Remove ${esc(o.n)}">✕</button></div>
   <div class="tg2"><button class="ty" data-rt="${i}" aria-label="Target type, tap to change">${KIND[k]}</button>${w.lad&&k==='reps'?'<span class="lb">from the ladder</span>':`<input class="mini" data-rv="${i}" inputmode="${k==='time'?'text':'numeric'}" value="${val}" placeholder="${k==='reps'?'max':'–'}" aria-label="${KIND[k]} target for ${esc(o.n)}">`}<span class="lb">every</span><input class="mini" data-re="${i}" inputmode="text" value="${o.ev?fmt(o.ev):''}" placeholder="–" aria-label="Start every, for ${esc(o.n)}">${o.sd?`<span class="lb">${o.sd==='alt'?'alternating':'each side'}</span>`:''}${pcz&&k!=='time'&&!o.ev?`<span class="lb">time</span><input class="mini" data-rtm="${i}" inputmode="text" value="${o.t?fmt(o.t):''}" placeholder="${pcz.act?fmt(pcz.act):'–'}" aria-label="Time for ${esc(o.n)}, minutes or m:ss">`:''}</div></div>`}).join('')
-  +`<div class="addr"><input id="rvadd" placeholder="Add activity" autocomplete="off" autocapitalize="off"><button data-radd="1">Add</button></div>`;
+  +`<div class="addr"><input data-addin="1" placeholder="Add activity" autocomplete="off" autocapitalize="off"><button data-radd="1">Add</button></div>`;
  if(!a.length)h+='<p class="note">Add what you do in each round.</p>';
  else h+='<p class="note">Drag ⠿ to reorder. Tap Reps / Time / Meters to change the target. “Every” starts the activity on that clock, and the rest of it is rest.</p>';
  h+='</div>';
- h+=`<h3>Warm-up</h3><div class="rv"><div class="row2"><span>${S.warm.on&&ws?S.warm.list.filter(o=>o.n.trim()).map(o=>esc(o.n)+' '+fmt(o.s)).join(' · '):'Off'}</span><b><button data-rwm="1" style="background:var(--bg);border:1px solid var(--line);padding:0 12px;font-weight:700">${S.warm.on?'Turn off':'Turn on'}</button></b></div></div>`;
+ return h})}
+function renderReview(){
+ const wbs=S.blocks.map((b,i)=>b.role==='work'?i:-1).filter(i=>i>=0),vb=visBlocks();
+ const tot=wbs.length;
+ let h=`<div class="rv"><div class="big">${tot>1?tot+' blocks':esc(withBlock(wbs[0]!=null?wbs[0]:S.ab,wkHead))}</div>${S.title?`<div class="note">${esc(S.title)}</div>`:''}${tot===1&&withBlock(wbs[0]!=null?wbs[0]:S.ab,wkDetail)?`<div class="note">${esc(withBlock(wbs[0]!=null?wbs[0]:S.ab,wkDetail))}</div>`:''}</div>`;
+ h+=`<h3>Credit</h3><div class="rv"><div class="xr" style="border:0"><span style="color:var(--mut);font-weight:700">@</span><input data-cr="1" value="${esc(S.credit||'')}" placeholder="Account this workout came from" aria-label="Credit, the account this workout came from" autocomplete="off" autocapitalize="off"></div></div>`;
+ h+='<h3>Blocks</h3>';
+ vb.forEach((i,k)=>{
+  const b=S.blocks[i],wk=b.role==='work',open=OPENB.has(b);
+  const lab=wk?(wbs.indexOf(i)+1)+' · '+esc(b.name?b.name+' · ':'')+esc(withBlock(i,wkHead)):(b.role==='warmup'?'Warm-up':'Cool-down')+' · '+fmt(b.list.reduce((a,o)=>a+(o.s||0),0));
+  // Activities at a glance, unless they only repeat the block's own name ("Warm-up" holding one "Warm-up" activity)
+  const nk=s=>String(s).toLowerCase().replace(/[^a-z0-9а-яіїєґё]/g,''),own=new Set([nk(b.name||''),nk(b.role==='warmup'?'Warm-up':b.role==='cooldown'?'Cool-down':'Block'),nk(b.role)]);
+  const al=b.list.filter(o=>o.n.trim()),glance=o=>esc(o.n)+(wk?(o.r?'':(o.s?' '+fmt(o.s):o.m?' '+o.m+'m':'')):' '+fmt(o.s)),gl=o=>wk&&o.r?o.r+' '+esc(o.n):glance(o);
+  const sub=al.length&&!al.every(o=>own.has(nk(o.n)))?al.map(gl).join(' · '):'';
+  h+=`<div class="rv bk2${open?' open':''}"${wk?` data-bx="${i}"`:''}><div class="xr bkh"><button class="gr" data-bg="${k}" aria-label="Reorder block: drag, or use up and down arrow keys">⠿</button><button class="bsel" data-bt="${i}" aria-expanded="${open}"><span class="bl"><b>${lab}</b>${open||!sub?'':`<small>${sub}</small>`}</span><span class="chev">${open?'▾':'▸'}</span></button>${wk?(wbs.length>1?`<button class="x" data-bdel="${i}" aria-label="Remove block">✕</button>`:''):`<button class="x" data-tgl="${b.role}" aria-label="Turn off ${lab}">✕</button>`}</div>`
+   +(open?`<div class="bkbody">${wk?workBody(i):timedBody(b.role)}</div>`:'')+'</div>';
+ });
+ h+=`<div class="rv"><div class="addr"><button data-badd="1" style="flex:1">+ Add block</button>${S.blocks.some(b=>b.role==='warmup'&&!b.on)?'<button data-tgl="warmup" style="flex:1">+ Warm-up</button>':''}${S.blocks.some(b=>b.role==='cooldown'&&!b.on)?'<button data-tgl="cooldown" style="flex:1">+ Cool-down</button>':''}</div></div>`;
  if(lastNotes&&lastNotes.length)h+='<h3>Check these</h3><div class="rv">'+lastNotes.map(n=>`<div class="ex"><small style="color:var(--ink)">${esc(n)}</small></div>`).join('')+'</div>';
- const keep=document.activeElement&&document.activeElement.id==='rvadd'?$('rvadd').value:'';
- $('rvb').innerHTML=h;if(keep){$('rvadd').value=keep}
- $('rvok').disabled=!ACTS().length;
+ const ae=document.activeElement,keep=ae&&ae.dataset&&ae.dataset.addin?{v:ae.value,bx:ae.closest('[data-bx]')&&ae.closest('[data-bx]').dataset.bx}:null;
+ $('rvb').innerHTML=h;
+ if(keep){const c=$('rvb').querySelector('[data-bx="'+keep.bx+'"] [data-addin]');if(c)c.value=keep.v}
+ $('rvok').disabled=!workIdx().length;
+}
+// Warm-up and cool-down blocks: a short list of timed activities, shown only when turned on.
+function timedBody(role){
+ const b=S.blocks.find(x=>x.role===role),T=role==="warmup"?"Warm-up":"Cool-down";
+ return b.list.map((o,i)=>`<div class="xr"><input data-tn="${role}:${i}" value="${esc(o.n)}" aria-label="${T} activity ${i+1}" autocomplete="off" autocapitalize="off"><input class="mini" data-ts="${role}:${i}" inputmode="text" value="${fmt(o.s)}" aria-label="Time for ${esc(o.n)}, minutes or m:ss"><button class="x" data-tx="${role}:${i}" aria-label="Remove ${esc(o.n)}">✕</button></div>`).join("")+`<div class="addr"><input id="rv-${role}" placeholder="Add ${T.toLowerCase()} activity" autocomplete="off" autocapitalize="off"><button data-ta="${role}">Add</button></div>`;
 }
 $('rvb').addEventListener('click',ev=>{
- const b=ev.target.closest('button');if(!b)return;const d=b.dataset,e=S.emom,w=S.w;
+ const b=ev.target.closest('button');if(!b)return;
+ {const bx=b.closest('[data-bx]');if(bx)S.ab=+bx.dataset.bx}
+ const d=b.dataset,e=S.emom,w=S.w;
  if(d.wk){
   if(d.wk==='lad'){w.lad=w.lad?null:{start:10,step:-1,stop:1};if(!w.lad&&!w.rounds&&!w.win)w.rounds=1;rvc();return}
   const k=d.wk.slice(0,-1),dir=d.wk.endsWith('+')?1:-1;
   if(k==='rounds'){w.rounds=cl(w.rounds+dir,0,99);if(!w.rounds&&!w.win)w.win=600;if(w.rounds)w.goal=0}
+  else if(k==='gap'){const bk=S.blocks[S.ab],v=bk.gap||0;bk.gap=cl(v+dir*(v<60?5:15),0,600)}
   else if(k==='goal')w.goal=cl((w.goal||0)+dir,0,99)
   else if(k==='rest'){const v=w.rest,st=dir>0?(v<60?5:15):(v<=60?5:15);w.rest=cl(v+dir*st,0,600)}
   else if(k==='ev'){const v=w.ev||0;if(!v)w.ev=dir>0?60:0;else w.ev=v+dir*(v<120?15:30);if(!w.ev||w.ev<15)delete w.ev}
@@ -1106,19 +1182,26 @@ $('rvb').addEventListener('click',ev=>{
   if(k==='reps'){o.s=o.s||30;delete o.m}else if(k==='time'){delete o.s;o.m=o.m||400}else{delete o.m}
   rvc();return}
  if(d.rx!==undefined){e.list.splice(+d.rx,1);rvc();return}
- if(d.radd){const v=$('rvadd').value.trim();if(!v)return;const G={};e.list.push(...splitEx(v,G));applyDef(G);rvc();return}
+ if(d.radd){const inp=b.closest('.addr').querySelector('input'),v=inp.value.trim();if(!v)return;const G={};e.list.push(...splitEx(v,G));applyDef(G);rvc();return}
  if(d.req!==undefined){if((e.eq||'')!==d.req){if(d.req)e.eq=d.req;else delete e.eq;delete e.w;delete e.u;delete e.b}rvc();return}
  if(d.rw){const v=+d.rw;if(e.w===v&&(e.u||S.unit)===S.unit){delete e.w;delete e.u}else{e.w=v;e.u=S.unit}rvc();return}
  if(d.ru){S.unit=S.unit==='lb'?'kg':'lb';delete e.w;delete e.u;rvc();return}
  if(d.rb){if(d.rb==='2')e.b=2;else delete e.b;rvc();return}
- if(d.rwm){S.warm.on=!S.warm.on;if(S.warm.on)dedupeWarm(null);rvc();return}
+ if(d.tgl){const bk=S.blocks.find(x=>x.role===d.tgl);bk.on=!bk.on;if(bk.on)OPENB.add(bk);if(bk.on&&!bk.list.length)bk.list=d.tgl==='warmup'?DEFW().list:[{n:'Stretch',s:60}];if(bk.on&&d.tgl==='warmup')dedupeWarm(null);rvc();return}
+ if(d.tx){const [r,i]=d.tx.split(':');S.blocks.find(x=>x.role===r).list.splice(+i,1);rvc();return}
+ if(d.ta){const v=($('rv-'+d.ta).value||'').trim();if(!v)return;S.blocks.find(x=>x.role===d.ta).list.push({n:v,s:60});rvc();return}
+ if(d.bt!==undefined){const bk=S.blocks[+d.bt];if(OPENB.has(bk))OPENB.delete(bk);else OPENB.add(bk);if(bk.role==='work')S.ab=+d.bt;renderReview();return}
+ if(d.badd){const nb=newWork();nb.w={rounds:3,rest:60,win:0,lad:null,goal:0};addWork(nb);OPENB.add(nb);rvc();return}
+ if(d.bdel!==undefined){if(S.blocks.filter(x=>x.role==='work').length>1){const act=S.blocks[S.ab];S.blocks.splice(+d.bdel,1);S.ab=S.blocks.includes(act)?S.blocks.indexOf(act):S.blocks.findIndex(x=>x.role==='work')}rvc();return}
 });
 // Drag to reorder: grab the handle, rows shift out of the way, release to drop. Arrow keys on the handle do the same.
+const visBlocks=()=>S.blocks.map((b,i)=>b.role==='work'||b.on?i:-1).filter(i=>i>=0);
+function moveBlock(i,j){const v=visBlocks();if(j<0||j>=v.length||i===j)return;const act=S.blocks[S.ab],b=S.blocks.splice(v[i],1)[0];S.blocks.splice(v[j],0,b);S.ab=S.blocks.indexOf(act);rvc()}
 function moveAct(i,j){const l=S.emom.list;if(j<0||j>=l.length||i===j)return;l.splice(j,0,l.splice(i,1)[0]);rvc()}
 $('rvb').addEventListener('pointerdown',ev=>{
  const g=ev.target.closest('.gr');if(!g||ev.button>0)return;
  ev.preventDefault();
- const rows=[...$('rvb').querySelectorAll('.xr2')],i=+g.dataset.gr,row=rows[i],rects=rows.map(r=>r.getBoundingClientRect()),h=rects[i].height,y0=ev.clientY,sc=$('review'),s0=sc.scrollTop;
+ const bg=g.dataset.bg!==undefined,box=g.closest('[data-bx]'),rows=bg?[...$('rvb').querySelectorAll('.bk2')]:[...(box||$('rvb')).querySelectorAll('.xr2')],i=+(bg?g.dataset.bg:g.dataset.gr),row=rows[i],rects=rows.map(r=>r.getBoundingClientRect()),h=rects[i].height,y0=ev.clientY,sc=$('review'),s0=sc.scrollTop;
  let to=i,cy=y0,raf=0;
  g.setPointerCapture(ev.pointerId);row.classList.add('drag');
  const place=()=>{
@@ -1128,17 +1211,27 @@ $('rvb').addEventListener('pointerdown',ev=>{
    r.style.transform=(i<to&&k>i&&k<=to)?'translateY('+(-h)+'px)':(i>to&&k<i&&k>=to)?'translateY('+h+'px)':''})};
  const edge=()=>{const t=sc.getBoundingClientRect(),v=cy<t.top+70?-10:cy>t.bottom-70?10:0;if(v){sc.scrollTop+=v;place()}raf=requestAnimationFrame(edge)};
  const mv=e=>{cy=e.clientY;place()};
- const up=()=>{cancelAnimationFrame(raf);g.removeEventListener('pointermove',mv);g.removeEventListener('pointerup',up);g.removeEventListener('pointercancel',up);moveAct(i,to);
-  const ng=$('rvb').querySelector('[data-gr="'+to+'"]');if(ng&&i!==to)ng.focus()};
+ const up=()=>{cancelAnimationFrame(raf);g.removeEventListener('pointermove',mv);g.removeEventListener('pointerup',up);g.removeEventListener('pointercancel',up);if(!bg&&box)S.ab=+box.dataset.bx;(bg?moveBlock:moveAct)(i,to);
+  const ng=$('rvb').querySelector((bg?'':'[data-bx="'+S.ab+'"] ')+'[data-'+(bg?'bg':'gr')+'="'+to+'"]');if(ng&&i!==to)ng.focus()};
  g.addEventListener('pointermove',mv);g.addEventListener('pointerup',up);g.addEventListener('pointercancel',up);raf=requestAnimationFrame(edge);place();
 });
 $('rvb').addEventListener('keydown',ev=>{
  const g=ev.target.closest&&ev.target.closest('.gr');if(!g||(ev.key!=='ArrowUp'&&ev.key!=='ArrowDown'))return;
- ev.preventDefault();const i=+g.dataset.gr,j=i+(ev.key==='ArrowUp'?-1:1);
- if(j<0||j>=S.emom.list.length)return;moveAct(i,j);const ng=$('rvb').querySelector('[data-gr="'+j+'"]');if(ng)ng.focus();
+ ev.preventDefault();const bg=g.dataset.bg!==undefined;
+ if(!bg){const bx=g.closest('[data-bx]');if(bx)S.ab=+bx.dataset.bx}
+ const i=+(bg?g.dataset.bg:g.dataset.gr),j=i+(ev.key==='ArrowUp'?-1:1);
+ if(j<0||j>=(bg?visBlocks().length:S.emom.list.length))return;(bg?moveBlock:moveAct)(i,j);const ng=$('rvb').querySelector((bg?'':'[data-bx="'+S.ab+'"] ')+'[data-'+(bg?'bg':'gr')+'="'+j+'"]');if(ng)ng.focus();
 });
 $('rvb').addEventListener('change',ev=>{
- const t=ev.target,e=S.emom;
+ const t=ev.target;
+ {const bx=t.closest&&t.closest('[data-bx]');if(bx)S.ab=+bx.dataset.bx}
+ const e=S.emom;
+ if(t.dataset.bn!==undefined){const v=t.value.trim().slice(0,40);if(v)S.blocks[S.ab].name=v;else delete S.blocks[S.ab].name;rvc();return}
+ if(t.dataset.tn!==undefined||t.dataset.ts!==undefined){
+  const [r,i]=(t.dataset.tn!==undefined?t.dataset.tn:t.dataset.ts).split(':'),bk=S.blocks.find(x=>x.role===r),v=t.value.trim();
+  if(t.dataset.tn!==undefined){if(!v)bk.list.splice(+i,1);else bk.list[+i].n=v}
+  else{const n=tm(v);if(n>0)bk.list[+i].s=cl(n,5,1800)}
+  rvc();return}
  if(t.dataset.rv!==undefined){const o=e.list[+t.dataset.rv],k=actKind(o),v=String(t.value).trim();
   if(k==='time'){const n=tm(v);if(n>0)o.s=cl(n,1,7200)}
   else if(k==='dist'){const n=parseInt(v,10);if(n>0)o.m=Math.min(99999,n)}
@@ -1154,10 +1247,10 @@ $('rvb').addEventListener('change',ev=>{
  rvc();
 });
 $('rvb').addEventListener('focusin',ev=>{if(ev.target.classList&&ev.target.classList.contains('mini'))setTimeout(()=>{try{ev.target.select()}catch(e){}},0)});
-$('rvb').addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.id==='rvadd'){ev.preventDefault();const b=document.querySelector('[data-radd]');if(b)b.click()}});
+$('rvb').addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.dataset&&ev.target.dataset.addin){ev.preventDefault();const b=ev.target.closest('.addr').querySelector('[data-radd]');if(b)b.click()}});
 function closeAll(){['review','imp','voice'].forEach(i=>$(i).hidden=true);reviewSnap=null}
 $('rvok').addEventListener('click',()=>{save();recEx();closeAll();openRW()});
-$('rvcancel').addEventListener('click',()=>{CUR=null;if(reviewSnap){S=JSON.parse(reviewSnap);setSrc(PREV_SRC||[]);save();renderHome()}$('review').hidden=true;reviewSnap=null});
+$('rvcancel').addEventListener('click',()=>{CUR=null;if(reviewSnap){S=wire(JSON.parse(reviewSnap));setSrc(PREV_SRC||[]);save();renderHome()}$('review').hidden=true;reviewSnap=null});
 $('rvedit').addEventListener('click',()=>{renderSetup();$('sheet').style.zIndex=29;$('sheet').hidden=false;$('sheet').scrollTop=0});
 
 // ---------- the workout model ----------
@@ -1227,12 +1320,39 @@ let RW=null,rwTimer=null;
 const rwEl=()=>RW?RW.acc+(RW.t0!==null?now()-RW.t0:0):0;
 const rwMain=()=>RW&&RW.mainAt!==null?rwEl()-RW.mainAt:0;
 const logPromptedReset=()=>{logPrompted=false};
+// compile(): flatten the blocks into the list of timed steps the runner plays.
+// A work step carries bi (its block). Endless blocks (AMRAP / EMOM) get a 'bend' marker; rounds are generated before it as needed.
+const withBlock=(i,f)=>{const a=S.ab;S.ab=i;try{return f()}finally{S.ab=a}};
+const hasActs=b=>b.list.some(o=>o.n.trim());
+const workIdx=()=>S.blocks.map((b,i)=>b.role==='work'&&hasActs(b)?i:-1).filter(i=>i>=0);
+function compile(){
+ const steps=[],bl={},W=workIdx();let prepDone=false;
+ S.blocks.forEach((b,i)=>{
+  if(b.role!=='work'){
+   if(!b.on)return;
+   const l=b.list.filter(o=>o.n.trim());
+   l.forEach((o,k)=>steps.push({k:'warm',role:b.role,n:o.n.trim(),d:o.s,wi:k,wn:l.length,first:k===0}));
+   return;
+  }
+  if(!W.includes(i))return;
+  if(!prepDone&&S.prep>0)steps.push({k:'prep',d:S.prep});
+  prepDone=true;
+  withBlock(i,()=>{
+   const unl=rounds()===0;
+   bl[i]={n:W.indexOf(i)+1,win:S.w.win||0,unl,pace:pace(),goal:goalRounds(),ev:S.w.ev||0,rounds:rounds(),lad:S.w.lad,head:wkHead(),gen:1,name:b.name||''};
+   const st=unl?roundSteps(1):fixedSteps();
+   st.forEach(s=>{s.bi=i});if(st.length)st[0].first=true;
+   steps.push(...st);
+   if(unl)steps.push({k:'bend',bi:i});
+  });
+  const later=S.blocks.some((c,j)=>j>i&&(c.role==='work'?W.includes(j):c.on&&hasActs(c)));
+  if(b.gap>0&&later)steps.push({k:'rest',d:b.gap,bi:null,gap:true});
+ });
+ return{steps,bl,nb:W.length};
+}
 function openRW(){
- const pre=[],w=S.warm;
- if(w&&w.on){const l=w.list.filter(o=>o.n.trim());l.forEach((o,k)=>pre.push({k:'warm',n:o.n.trim(),d:o.s,wi:k,wn:l.length}))}
- if(S.prep>0)pre.push({k:'prep',d:S.prep});
- const unl=rounds()===0;
- RW={steps:[...pre,...(unl?roundSteps(1):fixedSteps())],i:0,acc:0,t0:null,state:'ready',gen:1,unl,mainAt:null,stepAt:0,win:(S.w.win||0)*1000,lastSec:null,roundAt:null,pace:pace(),goal:goalRounds()};
+ const c=compile(),f=c.bl[workIdx()[0]]||{};
+ RW={steps:c.steps,bl:c.bl,nb:c.nb,i:0,acc:0,t0:null,state:'ready',unl:!!f.unl,mainAt:null,bAt:null,curB:null,stepAt:0,win:(f.win||0)*1000,lastSec:null,roundAt:null,pace:f.pace||null,goal:f.goal||0};
  logPromptedReset();
  $('rw').hidden=false;$('rw').scrollTop=0;rwDraw();
 }
@@ -1241,26 +1361,34 @@ function rwStart(){unlock();wake(true);RW.state='run';RW.t0=now();rwEnter(RW.ste
 function rwEnter(s){
  if(!s)return;
  RW.stepAt=rwEl();RW.lastSec=null;RW.lastAct=null;
+ if(s.bi!=null&&s.bi!==RW.curB){RW.curB=s.bi;const b=RW.bl[s.bi];RW.unl=b.unl;RW.win=b.win*1000;RW.pace=b.pace;RW.goal=b.goal;RW.bAt=null;RW.roundAt=null}
+ else if(s.bi==null&&RW.curB!=null&&s.k!=='warm'||s.k==='warm'&&s.role==='cooldown'){RW.win=0;RW.pace=null}
  if(s.k==='work'&&RW.mainAt===null)RW.mainAt=rwEl();
+ if(s.k==='work'&&RW.bAt===null)RW.bAt=rwEl();
  if(s.k==='work'&&s.idx===0)RW.roundAt=rwEl();
  if(s.k==='work')SND.work();else if(s.k==='rest'||s.k==='warm')SND.rest();
 }
 function rwFill(){
- // endless workouts: keep a few rounds generated ahead
- let guard=0;
- while(RW.unl&&RW.steps.length-RW.i<8&&ACTS().length&&guard++<6){RW.gen++;RW.steps.push(...roundSteps(RW.gen))}
+ // endless blocks: keep a few rounds generated ahead of the current block's end marker
+ const bi=RW.curB!=null?RW.curB:(RW.steps.find(x=>x.bi!=null)||{}).bi,b=RW.bl[bi];
+ if(!b||!b.unl)return;
+ let guard=0,m;
+ withBlock(bi,()=>{if(!ACTS().length)return;
+  while((m=RW.steps.findIndex((x,j)=>j>=RW.i&&x.k==='bend'&&x.bi===bi))>=0&&m-RW.i<8&&guard++<6){b.gen++;const st=roundSteps(b.gen);st.forEach(s=>{s.bi=bi});RW.steps.splice(m,0,...st)}});
 }
 function rwNext(auto){
- const cur=RW.steps[RW.i];
+ const cur=RW.steps[RW.i],cb=cur&&cur.bi!=null?RW.bl[cur.bi]:null;
+ const more=()=>(cb&&cb.unl)||RW.steps.slice(RW.i+1).some(x=>x.k==='work');
  if(!auto&&cur&&cur.k==='work'&&!cur.d&&cur.slot){
   const rem=cur.slot-(rwEl()-RW.stepAt)/1000;
-  if(rem>=1&&(RW.unl||RW.steps.slice(RW.i+1).some(x=>x.k==='work')))RW.steps.splice(RW.i+1,0,{k:'rest',d:Math.round(rem)});
+  if(rem>=1&&more())RW.steps.splice(RW.i+1,0,{k:'rest',d:Math.round(rem),bi:cur.bi});
  }
  // A round that starts every interval: whatever is left of the interval when the last move ends is rest
- if(S.w.ev&&cur&&cur.k==='work'&&cur.idx===cur.cnt-1&&RW.roundAt!==null){
-  const rem=S.w.ev-(rwEl()-RW.roundAt)/1000;
-  if(rem>=1&&(RW.unl||RW.steps.slice(RW.i+1).some(x=>x.k==='work')))RW.steps.splice(RW.i+1,0,{k:'rest',d:Math.round(rem)})}
+ if(cb&&cb.ev&&cur.k==='work'&&cur.idx===cur.cnt-1&&RW.roundAt!==null){
+  const rem=cb.ev-(rwEl()-RW.roundAt)/1000;
+  if(rem>=1&&more())RW.steps.splice(RW.i+1,0,{k:'rest',d:Math.round(rem),bi:cur.bi})}
  RW.i++;
+ while(RW.steps[RW.i]&&RW.steps[RW.i].k==='bend')RW.i++;
  rwFill();
  if(RW.i>=RW.steps.length){rwFinish(true,false);return}
  rwEnter(RW.steps[RW.i]);rwDraw();
@@ -1296,8 +1424,9 @@ function rwLog(completed,timeUp){
 $('finlog').addEventListener('click',()=>{if(RW&&RW.fin)rwLog(RW.fin.completed,RW.fin.timeUp)});
 $('finkeep').addEventListener('click',()=>{
  const R=RW;if(!R||!R.fin)return;
- if(R.fin.timeUp)R.win=0;
- if(!R.unl){R.unl=true;R.gen=Math.max(R.gen,rounds())}
+ const xb=R.bl[R.curB];
+ if(R.fin.timeUp){R.win=0;xb.win=0}
+ if(!R.unl){R.unl=true;xb.unl=true;xb.gen=Math.max(xb.gen,xb.rounds);R.steps.push({k:'bend',bi:R.curB})}
  R.extra=true;R.fin=null;rwFill();
  if(R.i>=R.steps.length){$('rwfin').hidden=true;rwLog(true,false);return}
  $('rwfin').hidden=true;R.state='run';R.t0=now();rwEnter(R.steps[R.i]);
@@ -1306,7 +1435,12 @@ $('finkeep').addEventListener('click',()=>{
 function rwTick(){
  if(!RW||RW.state!=='run')return;
  const el=rwEl(),s=RW.steps[RW.i];
- if(RW.win&&RW.mainAt!==null&&el-RW.mainAt>=RW.win){rwFinish(RW.unl,true);return}
+ if(s&&s.bi!=null&&RW.win&&RW.bAt!==null&&el-RW.bAt>=RW.win){
+  // this block's time is up: skip what is left of it and go on to the next step (rest, next block, cool-down) or finish
+  let j=RW.i;while(j<RW.steps.length&&RW.steps[j].bi===s.bi)j++;
+  if(j>=RW.steps.length){rwFinish(RW.unl,true);return}
+  RW.i=j;while(RW.steps[RW.i]&&RW.steps[RW.i].k==='bend')RW.i++;
+  rwEnter(RW.steps[RW.i]);rwDraw();return}
  if(s){
   const spent=(el-RW.stepAt)/1000;
   if(s.d){
@@ -1319,7 +1453,7 @@ function rwTick(){
 }
 function rwClock(){
  const el=rwEl(),s=RW.steps[RW.i];
- const m=rwMain();
+ const m=RW.win?(RW.bAt!==null?el-RW.bAt:0):rwMain();
  $('rwclock').textContent=fmt(RW.win?Math.max(0,Math.ceil((RW.win-m)/1000)):Math.floor(m/1000));
  $('rwcap').textContent=RW.win?(RW.unl?'Time left':'Time limit '+fmt(RW.win/1000)+' · counting down'):'Stopwatch';
  {const pc=RW.pace,pe=$('rwpace');
@@ -1342,7 +1476,8 @@ const rwRepsText=s=>s.type==='dist'?s.m+' m':s.type==='reps'?(s.reps?s.reps+' re
 function rwDraw(){
  const R=RW,s=R.steps[R.i],ready=R.state==='ready',paused=R.state==='pause';
  rwFill();
- $('rwfmt').textContent=wkHead()+(S.title?' · '+S.title:'');$('rwcred').hidden=!S.credit;$('rwcred').textContent=S.credit?'Workout by @'+S.credit:'';
+ const hb=RW.bl[s&&s.bi!=null?s.bi:(RW.curB!=null?RW.curB:(R.steps.find(x=>x.bi!=null)||{}).bi)];
+ $('rwfmt').textContent=(s&&s.k==='warm'?(s.role==='cooldown'?'Cool-down':'Warm-up'):(hb?(R.nb>1?'Block '+hb.n+' of '+R.nb+' · ':'')+hb.head:wkHead()))+(S.title?' · '+S.title:'');$('rwcred').hidden=!S.credit;$('rwcred').textContent=S.credit?'Workout by @'+S.credit:'';
  $('rwpause').textContent=paused?'Resume':'Pause';$('rwpause').hidden=ready;$('rwback').style.visibility=ready?'':'hidden';$('rwstopb').hidden=ready;
  
  $('rwcard').className=s&&(s.k==='rest')?'rest':s&&(s.k==='warm'||s.k==='prep')?'warm':'';
@@ -1350,19 +1485,19 @@ function rwDraw(){
  if(!s){$('rwname').textContent='Nothing to do yet';$('rwreps').textContent='';$('rwprog').textContent='Add activities on the review screen.';$('rwmeta').textContent='';$('rwnext').innerHTML='';$('rwdone').textContent='Back';rwClock();return}
  const nextWork=R.steps.slice(R.i+1).find(x=>x.k==='work'),lastWork=!R.unl&&!nextWork;
  let label='Next';
- if(s.k==='warm'){$('rwname').textContent=s.n;$('rwmeta').textContent='Warm-up '+(s.wi+1)+' of '+s.wn;$('rwprog').textContent='';label='Skip'}
+ if(s.k==='warm'){$('rwname').textContent=s.n;$('rwmeta').textContent=(s.role==='cooldown'?'Cool-down ':'Warm-up ')+(s.wi+1)+' of '+s.wn;$('rwprog').textContent='';label='Skip'}
  else if(s.k==='prep'){const f=R.steps.slice(R.i).find(x=>x.k==='work');$('rwname').textContent='Get ready';$('rwmeta').textContent='';$('rwprog').textContent=f?'First: '+f.n+' · '+rwRepsText(f):'';$('rwreps').textContent=fmt(s.d);label='Skip'}
  else if(s.k==='rest'){$('rwname').textContent='Rest';$('rwmeta').textContent='';$('rwprog').textContent=nextWork?'Next: '+nextWork.n+' · '+rwRepsText(nextWork):'';$('rwreps').textContent=fmt(s.d);label='Skip rest'}
  else{
-  const Rn=rounds();
+  const bb=R.bl[s.bi]||{rounds:rounds(),lad:S.w.lad},Rn=bb.rounds;
   $('rwname').textContent=s.n;$('rwreps').textContent=rwRepsText(s);$('rwmeta').textContent=meta(s.o);
-  $('rwprog').textContent=[(Rn===1&&s.cnt===1)?'':(S.w.lad?'Rung ':'Round ')+s.round+(Rn?' of '+Rn:RW.goal?' · target '+RW.goal+'+':''),s.cnt>1?'Move '+(s.idx+1)+' of '+s.cnt:''].filter(Boolean).join(' · ');
+  $('rwprog').textContent=[(Rn===1&&s.cnt===1)?'':(bb.lad?'Rung ':'Round ')+s.round+(Rn?' of '+Rn:RW.goal?' · target '+RW.goal+'+':''),s.cnt>1?'Move '+(s.idx+1)+' of '+s.cnt:''].filter(Boolean).join(' · ');
   const gk=guideKey(s.o);$('rwhow').hidden=!gk;$('rwhow').dataset.how=gk;
   label=lastWork?'Finish':'Next';
  }
  $('rwdone').textContent=ready?'Start':paused?'Paused':label;
  $('rwdone').disabled=paused;
- const up=R.steps.slice(R.i+1,R.i+5).map(x=>x.k==='rest'?'<li class="rt">Rest <small>'+fmt(x.d)+'</small></li>':x.k==='prep'?'<li>Get ready <small>'+fmt(x.d)+'</small></li>':x.k==='warm'?'<li>'+esc(x.n)+' <small>warm-up '+fmt(x.d)+'</small></li>':'<li>'+esc(x.n)+' <small>'+esc(rwRepsText(x))+'</small></li>').join('');
+ const up=R.steps.slice(R.i+1,R.i+5).map(x=>(x.first&&x.k!=='prep'&&((x.k==='warm'&&x.role==='cooldown')||(x.bi!=null&&x.bi!==(s&&s.bi)))?'<li class="blk">'+(x.k==='warm'?'Cool-down':'Block '+R.bl[x.bi].n+' · '+esc(R.bl[x.bi].head))+'</li>':'')+(x.k==='rest'?'<li class="rt">Rest <small>'+fmt(x.d)+'</small></li>':x.k==='prep'?'<li>Get ready <small>'+fmt(x.d)+'</small></li>':x.k==='warm'?'<li>'+esc(x.n)+' <small>warm-up '+fmt(x.d)+'</small></li>':'<li>'+esc(x.n)+' <small>'+esc(rwRepsText(x))+'</small></li>')).join('');
  $('rwnext').innerHTML=up?'<h3>Coming up</h3><ul>'+up+'</ul>':'';
  rwClock();
 }
@@ -1371,7 +1506,7 @@ $('rwdone').addEventListener('click',()=>{
  if(RW.state==='ready'){rwStart();return}
  if(RW.state!=='run')return;
  const s=RW.steps[RW.i];
- if(s&&s.k==='warm'){let j=RW.i;while(j<RW.steps.length&&RW.steps[j].k==='warm')j++;RW.i=Math.max(RW.i,j-1)}
+ if(s&&s.k==='warm'){let j=RW.i;while(j<RW.steps.length&&RW.steps[j].k==='warm'&&RW.steps[j].role===s.role)j++;RW.i=Math.max(RW.i,j-1)}
  rwNext(false);
 });
 $('rwpause').addEventListener('click',()=>{
@@ -1404,13 +1539,14 @@ function openLogRW(completed,secs,R,timeUp){
  const doneS=R.steps.slice(0,R.i).filter(x=>x.k==='work'),seen=new Map();
  doneS.forEach(x=>{const k=key(x.n),o=seen.get(k)||{n:x.n,r:0,w:eff(x.o).w||0};o.r+=x.type==='reps'?(x.reps||0):0;seen.set(k,o)});
  const per={};
- R.steps.filter(x=>x.k==='work').forEach(x=>{per[x.round]=per[x.round]||{t:0,d:0};per[x.round].t++});
- doneS.forEach(x=>{if(per[x.round])per[x.round].d++});
+ R.steps.filter(x=>x.k==='work').forEach(x=>{const q=x.bi+':'+x.round;per[q]=per[q]||{t:0,d:0};per[q].t++});
+ doneS.forEach(x=>{const q=x.bi+':'+x.round;if(per[q])per[q].d++});
  const rd=Object.values(per).filter(v=>v.t&&v.d===v.t).length;
- LD={goal:goalRounds()||0,id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),ts:new Date().toISOString(),title:S.title||'',credit:S.credit||'',fmt:wkKind(),v2:1,plan:S.w.win||0,secs:Math.floor(secs),completed:!!completed,
-  rounds:rd,eq:S.emom.eq||'',bells:S.emom.b===2?2:1,unit:S.unit,counted:doneS.reduce((a,x)=>a+(x.type==='reps'?(x.reps||0):0),0),effort:0,note:'',ex:[...seen.values()]};
+ const fb=workIdx()[0]!=null?workIdx()[0]:S.ab;
+ LD=withBlock(fb,()=>({goal:goalRounds()||0,id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),ts:new Date().toISOString(),title:S.title||'',credit:S.credit||'',fmt:wkKind(),v2:1,plan:S.w.win||0,secs:Math.floor(secs),completed:!!completed,
+  rounds:rd,eq:S.emom.eq||'',bells:S.emom.b===2?2:1,unit:S.unit,counted:doneS.reduce((a,x)=>a+(x.type==='reps'?(x.reps||0):0),0),effort:0,note:'',ex:[...seen.values()]}));
  $('logh').textContent=completed?(timeUp?'Time is up. How did it go?':'Done. How did it go?'):(timeUp?'Time limit reached. Save what you did?':'Stopped early. Save what you did?');
- $('logsub').textContent=wkHead()+' · '+fmt(LD.secs);
+ $('logsub').textContent=withBlock(fb,wkHead)+(R.nb>1?' + '+(R.nb-1)+' more block'+(R.nb>2?'s':''):'')+' · '+fmt(LD.secs);
  renderLog();$('log').hidden=false;$('log').scrollTop=0;
 }
 
@@ -1440,7 +1576,7 @@ async function toJpeg(file,max,q){
 const blobURL=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
 // The original upload (pictures or text) is kept on this device so you can check the workout against it.
 const idb={db:null,
- open(){return new Promise(r=>{try{const q=indexedDB.open('iw',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}})},
+ open(){return new Promise(r=>{try{const q=indexedDB.open('iw2',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}})},
  async put(k,v){try{const d=this.db||(this.db=await this.open());if(!d)return;return await new Promise(r=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>r(true);t.onerror=()=>r(false)})}catch(e){}},
  async get(k){try{const d=this.db||(this.db=await this.open());if(!d)return;return await new Promise(r=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r()})}catch(e){}},
  async del(k){try{const d=this.db||(this.db=await this.open());if(!d)return;return await new Promise(r=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').delete(k);t.oncomplete=()=>r(true);t.onerror=()=>r(false)})}catch(e){}}};
@@ -1463,16 +1599,24 @@ $('origdone').addEventListener('click',()=>{$('orig').hidden=true});
 $('origb').addEventListener('click',ev=>{const im=ev.target.closest('img');if(im)im.classList.toggle('z')});
 // ---------- saved examples: input, Claude's draft and your corrected version (this device only) ----------
 // Used to test and train a smaller reader that runs without Claude. Nothing is sent anywhere; it leaves only if you export it.
-const EXK='iw_ex_on',EXMAX=500,EXPART=25;
+const EXK='iw2_ex_on',EXMAX=500,EXPART=25;
 let CUR=null,EX=[];
 const exOn=()=>{try{return localStorage.getItem(EXK)!=='0'}catch(e){return true}};
 // The current workout in the same shape the reader is asked to return (the training target).
 function toParse(){
+ const wi=workIdx(),base=withBlock(wi.length?wi[0]:S.ab,toParse1);
+ if(wi.length>1)base.more=wi.slice(1).map(i=>withBlock(i,()=>({...toParse1(),gap:S.blocks[i].gap||0,name:S.blocks[i].name||''})));
+ if(wi.length&&S.blocks[wi[0]].gap)base.gap=S.blocks[wi[0]].gap;
+ const cd=S.cool&&S.cool.on?S.cool.list.filter(o=>o.n.trim()).map(o=>({n:o.n.trim(),s:o.s})):[];
+ if(cd.length)base.cooldown=cd;
+ return base;
+}
+function toParse1(){
  const w=S.w,e=S.emom,wu=S.warm&&S.warm.on?S.warm.list.filter(o=>o.n.trim()).map(o=>({n:o.n.trim(),s:o.s})):[];
  return {title:S.title||'',credit:S.credit||null,rounds:w.rounds||null,windowSec:w.win||null,targetRounds:w.goal||null,restSec:w.rest||0,roundEverySec:w.ev||null,
   ladder:w.lad?{start:w.lad.start,step:w.lad.step,stop:w.lad.stop}:null,equipment:e.eq||'',weight:e.w||null,unit:e.w?(e.u||S.unit):null,bells:e.b===2?2:1,
   warmup:wu.length?wu:null,
-  items:ACTS().map(o=>({n:o.n.trim(),reps:o.r||null,seconds:o.s||null,meters:o.m||null,side:o.sd||null,everySec:o.ev||null}))};
+  items:ACTS().map(o=>({n:o.n.trim(),reps:o.r||null,seconds:o.s||null,meters:o.m||null,side:o.sd||null,everySec:o.ev||null,...(o.kcal?{kcal:o.kcal}:{}),...(o.kcalRep?{kcalRep:o.kcalRep}:{})}))};
 }
 function startEx(p,imgs,text){CUR={id:'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),ts:new Date().toISOString(),text:text||'',imgs:imgs||[],raw:p,draft:toParse(),warm0:JSON.stringify(S.warm)};
  // The default warm-up is not part of the post: keep it out of the example unless the post (or you) set it.
@@ -1496,9 +1640,9 @@ async function recEx(keep){
 }
 // ---------- parsing feedback: one row per typed workout you accept, sent to your own Google Form ----------
 // Correct = you accepted it unchanged; corrected = you changed something first (both versions are sent). Cancel sends nothing.
-const APP_VER='2026-12-20d';
+const APP_VER='v2-dev-5';
 const FB={url:'https://docs.google.com/forms/d/e/1FAIpQLSfaVAP6QBUUNHEjTZQph9UtNQi94UwFQnGocLkxX91TBqBJxQ/formResponse',f:{when:'entry.1184553673',ver:'entry.1918205693',input:'entry.1178902490',verdict:'entry.1390926158',changes:'entry.1472007713',parsed:'entry.82092753',final:'entry.1088935146',notes:'entry.1170894518'}};
-const FBK='iw_fb_on',FBQ='iw_fq';
+const FBK='iw2_fb_on',FBQ='iw2_fq';
 $('ver').textContent='Version '+APP_VER;
 const fbOn=()=>{try{return localStorage.getItem(FBK)==='1'}catch(e){return false}};
 const fbQ=()=>{try{return JSON.parse(localStorage.getItem(FBQ)||'[]')}catch(e){return []}};
@@ -1506,7 +1650,7 @@ const fbPut=q=>{try{localStorage.setItem(FBQ,JSON.stringify(q.slice(-200)))}catc
 const fbItem=o=>[o.reps,o.n,o.seconds&&o.seconds+'s',o.meters&&o.meters+'m',o.side&&'('+o.side+')',o.everySec&&'every '+o.everySec+'s'].filter(Boolean).join(' ');
 function fbDiff(a,b){
  const d=[];
- for(const k of ['title','credit','rounds','windowSec','targetRounds','restSec','roundEverySec','ladder','equipment','weight','unit','bells','warmup']){
+ for(const k of ['title','credit','rounds','windowSec','targetRounds','restSec','roundEverySec','ladder','equipment','weight','unit','bells','warmup','gap','more','cooldown']){
   const x=JSON.stringify(a[k]==null?null:a[k]),y=JSON.stringify(b[k]==null?null:b[k]);if(x!==y)d.push(k+': '+x+' -> '+y)}
  const x=a.items.map(fbItem).join('; '),y=b.items.map(fbItem).join('; ');if(x!==y)d.push('activities: '+x+' -> '+y);
  return d;
@@ -1703,7 +1847,7 @@ function parseLocal(raw){
  if(cut(/\bevery minute(?: on the minute)?\b|\bon the minute\b/))every=every||60;
  const emom=t.match(/\bemom\b/);
  if(emom){every=every||60;
-  if(m=cut(new RegExp('\\bemom (?:for )?(\\d+)(?: ?(?:minutes?|mins?))?\\b'))||cut(/\b(\d+)[ -]?(?:minutes?|mins?) emom\b/))total=+m[1]*60;else cut(/\bemom\b/)}
+  if(m=cut(new RegExp('\\bemom (?:for )?(\\d+)(?: ?(?:minutes?|mins?)\\b|(?! ?[a-z\\d]))'))||cut(/\b(\d+)[ -]?(?:minutes?|mins?) emom\b/))total=+m[1]*60;else cut(/\bemom\b/)}
  if(m=cut(new RegExp('\\b'+N+'[ -]?'+U+' (?:time )?(?:cap|limit)\\b'))||cut(new RegExp('\\b(?:time )?(?:cap|limit)(?: of| at)? '+N+' ?'+U+'\\b'))||cut(new RegExp('\\bcapped at '+N+' ?'+U+'\\b'))||cut(new RegExp('\\b(?:in |finish )?(?:under|within|less than|no more than|max(?:imum)?(?: of)?) '+N+' ?'+U+'\\b')))cap=sec(+m[1],m[2]);
  if(m=cut(/\b(?:at least|aim for|target(?: of)?|goal(?: of)?) (\d+) rounds?\b/)||cut(/\b(?:target|goal) rounds?(?: of| at least|:)? (\d+)\b/))goal=+m[1];
  if(cut(/\bno rest\b/))rest=0;
@@ -1783,10 +1927,79 @@ function parseLocal(raw){
  items.forEach(o=>{delete o.eq;delete o.w;delete o.u;delete o.b;if(o.n!=='Work'&&!/^((shadow )?box(ing)?|run)$/i.test(o.n)&&!snap(o.n,q.equipment))notes.push('Check the name "'+o.n+'".')});
  return q;
 }
+// ---------- several blocks in one post ----------
+// A post can have headings (Warm-up, Block A, Finisher, Cool-down) or paragraphs that each hold their own rounds / EMOM / AMRAP.
+// parseMulti() returns null for an ordinary single-block post, so those read exactly as before.
+const SEGH=new RegExp('^[\\s•*#>\\-–—]*(warm[\\s-]?ups?|cool[\\s-]?downs?|finisher|burner|metcon|conditioning|strength|main|part|block|section|circuit|superset|complex|разминка|заминка|блок|частина)(?:\\s+([a-z]|\\d+))?(?:\\s+(\\d+(?:\\.\\d+)?)\\s*(?:min(?:ute)?s?|хв\\S*))?\\s*(?:\\(([^)]*)\\))?\\s*(?::|[-–—]|$)\\s*(.*)$','i');
+const INL=/^[\s•*#>\-–—]*(\d+(?:\.\d+)?)\s*-?\s*min(?:ute)?s?\s+(warm[\s-]?ups?|cool[\s-]?downs?)\b\s*(?:(:|[-–—])\s*)?(.*)$/i;
+const SEGCUE=/\b(\d+\s*(?:rounds?|sets?)|rounds?|emom|e\d+mom|amrap|as many|every\s+(?:\d|minute)|for time|tabata|ladder)\b/i;
+function timedItems(s){
+ const mm=s.text.match(/^\s*(\d+(?:\.\d+)?)\s*min(?:ute)?s?\W*(?:\n|$)/i);
+ if(mm)s={...s,mins:s.mins||+mm[1],text:s.text.slice(mm[0].length)};
+ const p=parseLocal(s.text);
+ let L=p&&p.items&&p.items.length?p.items.map(o=>({n:o.n,s:o.seconds||0})):
+  s.text.split(/[\n,;]+/).map(x=>x.replace(/^[\s•*\-–—\d.)]+/,'').trim()).filter(Boolean).map(n=>({n:n[0].toUpperCase()+n.slice(1),s:0}));
+ const miss=L.filter(o=>!o.s);
+ if(miss.length){const each=s.mins?Math.max(10,Math.round(s.mins*60/L.length)):60;miss.forEach(o=>o.s=each)}
+ return L.map(o=>({n:o.n.slice(0,60),s:cl(o.s,5,1800)}));
+}
+function parseMulti(raw){
+ raw=String(raw);
+ let parts=[],heads=0,cur={role:'work',name:'',lines:[],pre:true};
+ const roleOf=k=>/^(warm|разм)/i.test(k)?'warmup':/^(cool|зам)/i.test(k)?'cooldown':'work';
+ const segs=[];
+ for(const l of raw.split(/\r?\n/)){
+  const im=l.length<160&&l.match(INL);
+  if(im){heads++;segs.push(cur);
+   const r=roleOf(im[2]);
+   if(im[3]&&!im[4].trim())cur={role:r,name:'',mins:+im[1],lines:[],pre:false};   // "5 min warm-up:" takes the lines after it
+   else{segs.push({role:r,name:'',mins:+im[1],lines:im[4].trim()?[im[4].trim()]:[],pre:false});cur={role:'work',name:'',lines:[],pre:false}}   // "5 min warm-up" is just that line
+   continue}
+  const m=l.length<160&&l.match(SEGH);
+  if(m){heads++;segs.push(cur);
+   const r=roleOf(m[1]),nm=r==='work'&&!/^main$/i.test(m[1])?(m[1][0].toUpperCase()+m[1].slice(1).toLowerCase()+(m[2]?' '+m[2].toUpperCase():'')):'';
+   const pm=m[4]&&m[4].match(/(\d+(?:\.\d+)?)\s*min/i);
+   cur={role:r,name:nm,mins:m[3]?+m[3]:pm?+pm[1]:0,lines:m[5]?[m[5]]:[],pre:false}}
+  else cur.lines.push(l)}
+ segs.push(cur);
+ if(heads)parts=segs.map(s=>({...s,text:s.lines.join('\n').trim()})).filter(s=>s.text||(s.role!=='work'&&s.mins));
+ else{const ps=raw.split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean);if(ps.length<2)return null;parts=ps.map(t=>({role:'work',name:'',text:t,pre:true}))}
+ const out=[];
+ for(const s of parts){
+  const g=s.text.match(/^(?:rest|recover(?:y)?|break)\b\W*(?:for\s+)?(\d+(?:\.\d+)?)\s*(minutes?|mins?|seconds?|secs?)\.?\s*$/i);
+  if(g&&out.length){out[out.length-1].gap=sec(+g[1],g[2]);continue}
+  if(s.role!=='work'){let l=s.text?timedItems(s):[];if(!l.length&&s.mins)l=[{n:s.role==='warmup'?'Warm-up':'Cool-down',s:cl(Math.round(s.mins*60),5,1800)}];if(l.length)out.push({role:s.role,list:l});continue}
+  if(s.pre&&!SEGCUE.test(s.text))continue;
+  const p=parseLocal(s.text);
+  if(!p||!(p.items||[]).some(o=>o.reps||o.seconds||o.meters))continue;
+  out.push({role:'work',name:s.name,p});
+ }
+ const works=out.filter(x=>x.role==='work');
+ if(!works.length||works.length<2&&!out.some(x=>x.role!=='work'))return null;
+ const cm=raw.match(/(?:^|\s)(?:(?:by|via|credit:?)\s+)?@([A-Za-z0-9._]{2,30})/i);
+ return{parts:out,credit:(works.find(x=>x.p.credit)||{p:{}}).p.credit||(cm?cm[1].replace(/\.+$/,''):'')};
+}
+function applyMulti(mp){
+ const works=mp.parts.filter(x=>x.role==='work'),notes=[];
+ let first=-1;
+ works.forEach((x,k)=>{
+  notes.push(...applyParsed(x.p,k>0));
+  if(k===0)first=S.ab;
+  S.blocks[S.ab].name=x.name||'';if(x.gap)S.blocks[S.ab].gap=x.gap;
+  (x.p.assumptions||[]).forEach(a=>notes.push((works.length>1?'Block '+(k+1)+': ':'')+a));
+ });
+ if(mp.credit&&!S.credit)S.credit=cleanCredit(mp.credit);
+ const wu=mp.parts.find(x=>x.role==='warmup'),cd=mp.parts.find(x=>x.role==='cooldown');
+ if(wu)S.warm={on:true,list:wu.list};
+ if(cd)S.cool={on:true,list:cd.list};
+ S.ab=first;
+ notes.push('Read as '+works.length+' work block'+(works.length>1?'s':'')+(wu?', a warm-up':'')+(cd?' and a cool-down':'')+'. Check the order and the rest between blocks.');
+ return notes;
+}
 function readLocal(text){
- const p=parseLocal(text);
+ const mp=parseMulti(text),p=mp?mp.parts.find(x=>x.role==='work').p:parseLocal(text);
  if(!p){impMsg('Could not find any exercises in that. Try "5 rounds: 10 swings, 10 squats".',1);return}
- const snap0=JSON.stringify(S),notes=applyParsed(p).concat(p.assumptions);
+ const snap0=JSON.stringify(S),notes=mp?applyMulti(mp):applyParsed(p).concat(p.assumptions);
  PREV_SRC=SRC;setSrc([{t:'txt',v:String(text).slice(0,4000)}]);startEx(p,[],String(text).slice(0,4000));
  save();renderHome();impMsg('');stageReview(snap0,'Read from your text',notes);
 }
@@ -1801,7 +2014,7 @@ async function saveFile(name,data){
 }
 
 // ---------- Results: log after a workout, keep history in the database ----------
-const HK='iw_hist';
+const HK='iw2_hist';
 let HIST=[],hdb=null,huid=null,LD=null,logPrompted=false,logThenHome=false,openHid=null,delHid=null;
 try{HIST=JSON.parse(localStorage.getItem(HK)||'[]')}catch(e){HIST=[]}
 const saveLocal=()=>{try{localStorage.setItem(HK,JSON.stringify(HIST))}catch(e){}};
@@ -1913,8 +2126,8 @@ $('histb').addEventListener('click',ev=>{
 function show(){$('sheet').hidden=true;window.scrollTo(0,0)}
 // Profile: name or alias, a small photo, birth year and location. Kept in localStorage on this device only.
 let PROF={};
-try{PROF=JSON.parse(localStorage.getItem('iw_profile')||'{}')||{}}catch(e){PROF={}}
-function saveProf(){try{localStorage.setItem('iw_profile',JSON.stringify(PROF))}catch(e){}}
+try{PROF=JSON.parse(localStorage.getItem('iw2_profile')||'{}')||{}}catch(e){PROF={}}
+function saveProf(){try{localStorage.setItem('iw2_profile',JSON.stringify(PROF))}catch(e){}}
 function ageOf(y){const n=+y,c=new Date().getFullYear();return n>=1900&&n<=c?c-n:0}
 function paintProf(){
  const nm=(PROF.name||'').trim(),pic=PROF.pic;
@@ -1960,10 +2173,11 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('about').hidd
 
 function boot(d){
  const keep=S;
- if(d&&d.S&&d.S.w&&Array.isArray(d.S.emom&&d.S.emom.list))S=d.S;
- else try{const j=JSON.parse(localStorage.getItem('roundclock')||'null');if(j&&j.w&&j.emom&&Array.isArray(j.emom.list))S={...S,...j}}catch(e){}
- if(!S.warm||!Array.isArray(S.warm.list))S.warm=DEFW();
- if(!S.w)S.w=keep.w;
+ const okS=j=>j&&((Array.isArray(j.blocks)&&j.blocks.length)||(j.w&&j.emom&&Array.isArray(j.emom.list)));
+ const BASE=()=>({prep:10,sound:true,unit:'lb',title:''});
+ if(okS(d&&d.S))S=wire(JSON.parse(JSON.stringify({...BASE(),...d.S,...(d.S.blocks?{}:{w:d.S.w,warm:d.S.warm,emom:d.S.emom})})));
+ else try{const j=JSON.parse(localStorage.getItem('roundclock2')||'null');if(okS(j))S=wire({...BASE(),...j})}catch(e){}
+ if(!S.warm||!Array.isArray(S.warm.list))S.warm={on:true,list:DEFW().list};
  renderHome();
 }
 window.claude?.hot?.snapshot?.(()=>({S}));
