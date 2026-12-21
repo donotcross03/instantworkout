@@ -350,7 +350,15 @@ ul.xl{list-style:none;margin:0;padding:0}ul.xl:empty{display:none}
  <h3 class="hh">Parsing feedback</h3>
  <div class="rv"><p style="margin:0 0 10px;color:var(--mut)">When on, each typed workout you accept is sent to a form you own: what you typed, what the reader produced, and what you started with. Cancel sends nothing.</p>
  <button class="origb" id="fbon"></button><p style="margin:10px 0 0;color:var(--mut)" id="fbst" aria-live="polite"></p></div>
- <h3 class="hh">Feedback</h3>
+ <h3 class="hh">Garmin (personal)</h3>
+ <div class="rv"><p style="margin:0 0 10px;color:var(--mut)">Reads your own activities from Garmin Connect through your own small helper (see apps-script/README.md). Your Garmin key stays in the helper, not on this phone. For now this only tests the connection and shows the names of the fields Garmin sends back.</p>
+ <input id="ghelp" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Helper address, https://script.google.com/…/exec" style="width:100%;font:inherit;font-size:16px;color:var(--ink);padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);margin-bottom:8px">
+ <input id="gpw" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Helper password" style="width:100%;font:inherit;font-size:16px;color:var(--ink);padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)">
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="origb" id="gsave">Save</button><button class="origb" id="gtest">Test connection</button><button class="origb" id="gdel">Remove</button></div>
+ <p style="margin:10px 0 0;color:var(--mut)" id="gst" aria-live="polite"></p>
+ <pre id="gout" hidden style="white-space:pre-wrap;word-break:break-all;margin:8px 0 0;font:13px/1.4 ui-monospace,Menlo,monospace;color:var(--ink);user-select:text;-webkit-user-select:text"></pre></div>
+ 
+<h3 class="hh">Feedback</h3>
  <div class="rv"><p style="margin:0">Questions, bugs or ideas? Email <a href="mailto:Donotcross03@gmail.com?subject=Instant%20Workout%20feedback" style="color:var(--acc);font-weight:700">Donotcross03@gmail.com</a></p></div>
  <h3 class="hh">Version</h3>
  <div class="rv"><p style="margin:0" id="ver"></p></div>
@@ -403,6 +411,7 @@ ul.xl{list-style:none;margin:0;padding:0}ul.xl:empty{display:none}
 #rwname{font-family:"Barlow Condensed",sans-serif;font-size:42px;line-height:1.05;font-weight:700}
 #rwreps{font-family:"Barlow Condensed",sans-serif;font-size:56px;line-height:1.1;font-weight:700;color:var(--acc)}
 #rwcard.rest #rwreps{color:#fff}
+#rwhold{margin-top:14px;color:var(--mut);font-weight:600}#rwhold .hbar{height:6px;border-radius:3px;background:var(--line);margin:8px auto 0;max-width:220px;overflow:hidden}#rwhold i{display:block;height:100%;width:0;background:var(--acc)}
 #rwmeta{color:var(--mut);min-height:24px}#rwcard.rest #rwmeta{color:#fff}
 #rwnext h3{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:20px 0 6px}
 #rwnext ul{list-style:none;margin:0;padding:0}#rwnext li{padding:8px 0;border-top:1px solid var(--line)}#rwnext li small{color:var(--mut);margin-left:6px}#rwnext li.rt{color:var(--rest)}
@@ -576,6 +585,8 @@ const warmSecs=()=>S.warm&&S.warm.on?S.warm.list.filter(o=>o.n.trim()).reduce((a
 //   warm-up / cool-down: {role,on,list:[{n,s}]}  (timed activities, shown only when on)
 //   work: {role:'work',name,w:{rounds,rest,win,lad,goal,ev},list:[Activity],gap}  gap = rest in seconds after the block
 // Optional data-only fields (never shown, never estimated): activity.kcal / kcalRep, block.kcal, workout.kcal / complexity.
+// Classification, also data only: activity.xid (id in EXCAT, the exercise catalog) and activity.tags ({kind, muscles}: your own override).
+// What an activity is (muscles, movement) comes from the catalog; how hard it was (reps, load, time) stays on the activity. See SCHEMA.md.
 // S.w, S.emom.list, S.warm and S.cool are live views onto the block being edited (S.ab), so the editors work per block.
 // Gear (equipment, weight, bells) belongs to each work block: block.emom = {eq,w,u,b}. Its non-enumerable "list" is the block's activity list.
 const linkGear=b=>{b.emom=b.emom||{};Object.defineProperty(b.emom,'list',{configurable:true,enumerable:false,get:()=>b.list,set:v=>{b.list=v}});return b};
@@ -890,6 +901,53 @@ function fixSpeech(raw){
 const LEADRE=/^\s*(?:(?:can you|could you|would you|please|i want to|i want|i would like to|i would like|i'd like to|i'd like|i need|i wanna|let's do|lets do|let's|lets|set me up|set it up|set up|setup|set|make me|make it|make that|make this|make|build me|build|create|give me|get me|start with|do|ok|so|and|for|to|a|an|the|me|it|that|this|up|with|new|workout)\b[\s,]*)+/;
 
 // Fuzzy-match a spoken name to the exercise library, so "gobble squats" and "push ups" become real exercises
+// ---------- exercise catalog: data only. Nothing here is shown, and a name that is not in it simply has no entry ----------
+// pat = movement pattern, pri / sec = primary / secondary muscles (fine groups, MUSCLES maps them to coarse ones),
+// eq = usual equipment, uni = one side at a time, kind = what it usually trains (strength / power / cardio / core / mobility / skill).
+const MUSCLES={glutes:'legs',hamstrings:'legs',quads:'legs',calves:'legs',adductors:'legs',hip_flexors:'legs',lats:'back',upper_back:'back',lower_back:'back',traps:'back',front_delts:'shoulders',side_delts:'shoulders',rear_delts:'shoulders',chest:'chest',triceps:'arms',biceps:'arms',forearms:'arms',abs:'core',obliques:'core'};
+const EXCAT={
+ swing:{n:'Swing',al:['kettlebell swing','russian swing','american swing'],pat:'hinge',pri:['glutes','hamstrings'],sec:['lower_back','abs','front_delts','forearms'],eq:'kb',uni:0,kind:'power'},
+ snatch:{n:'Snatch',al:['kettlebell snatch'],pat:'hinge',pri:['glutes','hamstrings','upper_back'],sec:['front_delts','traps','forearms','abs','quads'],eq:'kb',uni:1,kind:'power'},
+ clean:{n:'Clean',al:['kettlebell clean','hang clean'],pat:'hinge',pri:['glutes','hamstrings','upper_back'],sec:['front_delts','traps','forearms','abs','biceps'],eq:'kb',uni:1,kind:'power'},
+ jerk:{n:'Jerk',al:['kettlebell jerk'],pat:'push',pri:['quads','front_delts','triceps'],sec:['glutes','calves','abs','traps'],eq:'kb',uni:1,kind:'power'},
+ push_press:{n:'Push press',al:['push-press'],pat:'push',pri:['front_delts','triceps','quads'],sec:['glutes','abs','traps'],eq:'kb',uni:1,kind:'power'},
+ press:{n:'Press',al:['overhead press','shoulder press','strict press','military press'],pat:'push',pri:['front_delts','triceps'],sec:['side_delts','upper_back','abs'],eq:'kb',uni:1,kind:'strength'},
+ goblet_squat:{n:'Goblet squat',al:[],pat:'squat',pri:['quads','glutes'],sec:['abs','upper_back','adductors'],eq:'kb',uni:0,kind:'strength'},
+ squat:{n:'Squat',al:['air squat','bodyweight squat','back squat','front squat'],pat:'squat',pri:['quads','glutes'],sec:['hamstrings','adductors','abs'],eq:'none',uni:0,kind:'strength'},
+ lunge:{n:'Lunge',al:['reverse lunge','walking lunge','split squat'],pat:'squat',pri:['quads','glutes'],sec:['hamstrings','adductors','abs'],eq:'none',uni:1,kind:'strength'},
+ deadlift:{n:'Deadlift',al:['romanian deadlift','rdl'],pat:'hinge',pri:['glutes','hamstrings','lower_back'],sec:['lats','traps','forearms','abs'],eq:'kb',uni:0,kind:'strength'},
+ sumo_deadlift:{n:'Sumo deadlift',al:[],pat:'hinge',pri:['glutes','quads','adductors'],sec:['hamstrings','lower_back','traps','forearms'],eq:'kb',uni:0,kind:'strength'},
+ thruster:{n:'Thruster',al:[],pat:'squat',pri:['quads','glutes','front_delts'],sec:['triceps','abs','hamstrings'],eq:'kb',uni:0,kind:'power'},
+ high_pull:{n:'High pull',al:[],pat:'pull',pri:['upper_back','traps','rear_delts'],sec:['glutes','hamstrings','biceps','forearms'],eq:'kb',uni:0,kind:'power'},
+ push_up:{n:'Push-up',al:['pushup','press-up'],pat:'push',pri:['chest','triceps','front_delts'],sec:['abs','obliques'],eq:'none',uni:0,kind:'strength'},
+ pull_up:{n:'Pull-up',al:['pullup','chin-up','chinup'],pat:'pull',pri:['lats','biceps'],sec:['upper_back','forearms','abs'],eq:'bar',uni:0,kind:'strength'},
+ row:{n:'Row',al:['bent over row','bent-over row','renegade row','gorilla row'],pat:'pull',pri:['lats','upper_back','rear_delts'],sec:['biceps','forearms','lower_back'],eq:'kb',uni:1,kind:'strength'},
+ dip:{n:'Dip',al:['bar dip','ring dip'],pat:'push',pri:['chest','triceps'],sec:['front_delts'],eq:'bar',uni:0,kind:'strength'},
+ sit_up:{n:'Sit-up',al:['situp','crunch'],pat:'core',pri:['abs'],sec:['hip_flexors','obliques'],eq:'none',uni:0,kind:'core'},
+ plank:{n:'Plank',al:['front plank','side plank'],pat:'core',pri:['abs','obliques'],sec:['front_delts','glutes'],eq:'none',uni:0,kind:'core'},
+ plank_drag:{n:'Plank drag',al:['bell drag','kettlebell drag'],pat:'core',pri:['abs','obliques'],sec:['front_delts','lats','glutes'],eq:'kb',uni:1,kind:'core'},
+ windmill:{n:'Windmill',al:[],pat:'rotate',pri:['obliques','glutes','hamstrings'],sec:['front_delts','abs','lower_back'],eq:'kb',uni:1,kind:'strength'},
+ turkish_get_up:{n:'Turkish get-up',al:['get-up','getup','tgu'],pat:'multi',pri:['abs','obliques','front_delts','glutes'],sec:['quads','triceps','upper_back'],eq:'kb',uni:1,kind:'strength'},
+ farmer_carry:{n:'Farmer carry',al:['farmer walk','suitcase carry','rack carry','waiter carry'],pat:'carry',pri:['forearms','traps','abs'],sec:['glutes','obliques','upper_back'],eq:'kb',uni:0,kind:'strength'},
+ burpee:{n:'Burpee',al:[],pat:'multi',pri:['chest','quads','abs'],sec:['triceps','glutes','front_delts'],eq:'none',uni:0,kind:'cardio'},
+ jumping_jack:{n:'Jumping jack',al:['star jump'],pat:'multi',pri:['calves','quads'],sec:['side_delts','glutes'],eq:'none',uni:0,kind:'cardio'},
+ shadow_boxing:{n:'Shadow boxing',al:['boxing','bag work','heavy bag'],pat:'multi',pri:['front_delts','obliques'],sec:['calves','abs','triceps'],eq:'none',uni:0,kind:'cardio'},
+ halo:{n:'Halo',al:['kettlebell halo'],pat:'mobility',pri:['front_delts','rear_delts','traps'],sec:['abs','triceps'],eq:'kb',uni:0,kind:'mobility'},
+ arm_circle:{n:'Arm circle',al:[],pat:'mobility',pri:['side_delts','rear_delts'],sec:[],eq:'none',uni:0,kind:'mobility'},
+ mobility:{n:'Mobility',al:['warm-up','warmup','cool-down','cooldown','stretch','stretching','foam rolling'],pat:'mobility',pri:[],sec:[],eq:'none',uni:0,kind:'mobility'}
+};
+// Words that describe how or with what, not which exercise; dropped when the full name is not found
+const EXMOD=new Set('kettlebell kb db dumbbell barbell bb single one two double alternating heavy light each side hand arm bodyweight weighted strict'.split(' '));
+let EXIDX=null;
+function exFind(name){
+ if(!EXIDX){EXIDX={};for(const id in EXCAT){const e=EXCAT[id];[e.n,...e.al].forEach(n=>{const k=key(n);if(k&&!EXIDX[k])EXIDX[k]=id})}}
+ const nm=String(name||'').toLowerCase().trim();if(!nm)return null;
+ let id=EXIDX[key(nm)];
+ if(!id){const w=nm.split(/[\s\-–—]+/).filter(x=>x&&!EXMOD.has(x.replace(/[^a-z]/g,'')));if(w.length)id=EXIDX[key(w.join(' '))]}
+ return id||null;
+}
+// The catalog entry for an activity: the id set on it, else the one its name matches, else nothing.
+const exOf=o=>{const id=(o&&o.xid&&EXCAT[o.xid])?o.xid:exFind(o&&o.n);return id?{id,...EXCAT[id]}:null};
 const key=n=>{const k=String(n).toLowerCase().replace(/[^a-z]/g,'');return /(?:ch|sh|x|s)es$/.test(k)?k.slice(0,-2):/[^s]s$/.test(k)?k.slice(0,-1):k};
 function lev(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
 let CAND=null;
@@ -1062,6 +1120,7 @@ function applyParsed(p,app){
   if(i.side==='alt'||i.side==='each')it.sd=i.side;
   // data-only, never shown or estimated: kept only when the source gives them
   if(+i.kcal>0)it.kcal=+i.kcal;if(+i.kcalRep>0)it.kcalRep=+i.kcalRep;
+  if(i.xid&&EXCAT[i.xid])it.xid=String(i.xid);if(i.tags&&typeof i.tags==='object')it.tags=i.tags;
   if(+i.everySec>0)it.ev=cl(Math.round(i.everySec),5,3600);
   if(it.m)delete it.s;
   if(it.s&&it.ev&&it.ev<it.s)it.ev=it.s;
@@ -1249,8 +1308,11 @@ $('rvb').addEventListener('change',ev=>{
 $('rvb').addEventListener('focusin',ev=>{if(ev.target.classList&&ev.target.classList.contains('mini'))setTimeout(()=>{try{ev.target.select()}catch(e){}},0)});
 $('rvb').addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.dataset&&ev.target.dataset.addin){ev.preventDefault();const b=ev.target.closest('.addr').querySelector('[data-radd]');if(b)b.click()}});
 function closeAll(){['review','imp','voice'].forEach(i=>$(i).hidden=true);reviewSnap=null}
-$('rvok').addEventListener('click',()=>{save();recEx();closeAll();openRW()});
-$('rvcancel').addEventListener('click',()=>{CUR=null;if(reviewSnap){S=wire(JSON.parse(reviewSnap));setSrc(PREV_SRC||[]);save();renderHome()}$('review').hidden=true;reviewSnap=null});
+$('rvok').addEventListener('click',()=>{save();if(CUR||S.credit)libSave(CUR&&CUR.text);recEx();closeAll();openRW()});
+$('rvcancel').addEventListener('click',()=>{
+ // Backing out still sends what the reader produced and what you changed, marked "discarded" (skipped if you already saved it)
+ const c=CUR;if(c){try{const fin=toParse();if(fin.items.length){if(JSON.stringify(S.warm)===c.warm0)fin.warmup=c.draft.warmup;if(c.sig!==JSON.stringify(fin))fbQueue(c,fin,'discarded')}}catch(e){}}
+ CUR=null;if(reviewSnap){S=wire(JSON.parse(reviewSnap));setSrc(PREV_SRC||[]);save();renderHome()}$('review').hidden=true;reviewSnap=null});
 $('rvedit').addEventListener('click',()=>{renderSetup();$('sheet').style.zIndex=29;$('sheet').hidden=false;$('sheet').scrollTop=0});
 
 // ---------- the workout model ----------
@@ -1339,7 +1401,7 @@ function compile(){
   prepDone=true;
   withBlock(i,()=>{
    const unl=rounds()===0;
-   bl[i]={n:W.indexOf(i)+1,win:S.w.win||0,unl,pace:pace(),goal:goalRounds(),ev:S.w.ev||0,rounds:rounds(),lad:S.w.lad,head:wkHead(),gen:1,name:b.name||'',tot:(()=>{const e=S.w.ev||(b.list.filter(o=>o.n.trim()).length===1?b.list.find(o=>o.n.trim()).ev:0)||0;return e&&S.w.win?Math.floor(S.w.win/e):0})()};
+   bl[i]={n:W.indexOf(i)+1,win:S.w.win||0,unl,pace:pace(),goal:goalRounds(),ev:S.w.ev||0,rounds:rounds(),lad:S.w.lad,head:wkHead(),gen:1,name:b.name||'',tot:(()=>{const al=b.list.filter(o=>o.n.trim()),e=S.w.ev||(al.length&&al.every(o=>o.ev)?al.reduce((t,o)=>t+o.ev,0):0)||0;return e&&S.w.win?Math.ceil(S.w.win/e):0})()};
    const st=unl?roundSteps(1):fixedSteps();
    st.forEach(s=>{s.bi=i});if(st.length)st[0].first=true;
    steps.push(...st);
@@ -1360,7 +1422,7 @@ function rwClose(){$('rwstop').hidden=true;$('rwfin').hidden=true;clearInterval(
 function rwStart(){unlock();wake(true);RW.state='run';RW.t0=now();rwEnter(RW.steps[RW.i]);clearInterval(rwTimer);rwTimer=setInterval(rwTick,200);rwTick();rwDraw()}
 function rwEnter(s){
  if(!s)return;
- RW.stepAt=rwEl();RW.lastSec=null;RW.lastAct=null;
+ RW.stepAt=rwEl();RW.lastSec=null;RW.lastAct=null;RW.hold=null;
  if(s.bi!=null&&s.bi!==RW.curB){RW.curB=s.bi;const b=RW.bl[s.bi];RW.unl=b.unl;RW.win=b.win*1000;RW.pace=b.pace;RW.goal=b.goal;RW.bAt=null;RW.roundAt=null}
  else if(s.bi==null&&RW.curB!=null&&s.k!=='warm'||s.k==='warm'&&s.role==='cooldown'){RW.win=0;RW.pace=null}
  if(s.k==='work'&&RW.mainAt===null)RW.mainAt=rwEl();
@@ -1379,14 +1441,17 @@ function rwFill(){
 function rwNext(auto){
  const cur=RW.steps[RW.i],cb=cur&&cur.bi!=null?RW.bl[cur.bi]:null;
  const more=()=>(cb&&cb.unl)||RW.steps.slice(RW.i+1).some(x=>x.k==='work');
- if(!auto&&cur&&cur.k==='work'&&!cur.d&&cur.slot){
-  const rem=cur.slot-(rwEl()-RW.stepAt)/1000;
-  if(rem>=1&&more())RW.steps.splice(RW.i+1,0,{k:'rest',d:Math.round(rem),bi:cur.bi,round:cur.round});
- }
- // A round that starts every interval: whatever is left of the interval when the last move ends is rest
- if(cb&&cb.ev&&cur.k==='work'&&cur.idx===cur.cnt-1&&RW.roundAt!==null){
+ // Tapping Next goes straight to the next move or round: no rest card, no waiting for the interval.
+ // Only a timed move that ends by itself leaves the rest of its interval as a rest.
+ if(auto&&cb&&cb.ev&&cur.k==='work'&&cur.idx===cur.cnt-1&&RW.roundAt!==null){
   const rem=cb.ev-(rwEl()-RW.roundAt)/1000;
   if(rem>=1&&more())RW.steps.splice(RW.i+1,0,{k:'rest',d:Math.round(rem),bi:cur.bi,round:cur.round})}
+ // An EMOM with a set number of rounds (10 minutes, one a minute) is over after its last round, even if the clock has time left
+ if(cb&&cb.tot&&cur.k==='work'&&cur.idx===cur.cnt-1&&cur.round>=cb.tot){
+  let j=RW.i;while(j<RW.steps.length&&RW.steps[j].bi===cur.bi)j++;
+  if(j>=RW.steps.length){rwFinish(true,false);return}
+  RW.i=j;while(RW.steps[RW.i]&&RW.steps[RW.i].k==='bend')RW.i++;
+  rwEnter(RW.steps[RW.i]);rwDraw();return}
  RW.i++;
  while(RW.steps[RW.i]&&RW.steps[RW.i].k==='bend')RW.i++;
  rwFill();
@@ -1508,7 +1573,7 @@ function rwDraw(){
   // an endless block (AMRAP / EMOM) repeats forever: list one round of it, then go on to what follows
   if(x.bi!=null&&R.bl[x.bi]&&R.bl[x.bi].unl&&x.round!=null){if(seen[x.bi]===undefined)seen[x.bi]=x.round;else if(seen[x.bi]!==x.round)continue}
   upl.push(x)}}
- const up=upl.map(x=>(x.first&&x.k!=='prep'&&((x.k==='warm'&&x.role==='cooldown')||(x.bi!=null&&x.bi!==(s&&s.bi)))?'<li class="blk">'+(x.k==='warm'?'Cool-down':'Block '+R.bl[x.bi].n+' · '+esc(R.bl[x.bi].head))+'</li>':'')+(x.k==='rest'?'<li class="rt">Rest <small>'+fmt(x.d)+'</small></li>':x.k==='prep'?'<li>Get ready <small>'+fmt(x.d)+'</small></li>':x.k==='warm'?'<li>'+esc(x.n)+' <small>'+(x.role==='cooldown'?'cool-down ':'warm-up ')+fmt(x.d)+'</small></li>':'<li>'+esc(x.n)+' <small>'+esc(rwRepsText(x))+'</small></li>')).join('');
+ const up=upl.map(x=>(x.first&&x.k!=='prep'&&((x.k==='warm'&&x.role==='cooldown')||(x.bi!=null&&x.bi!==(s&&s.bi)))?'<li class="blk">'+(x.k==='warm'?'Cool-down':'Block '+R.bl[x.bi].n+' · '+esc(R.bl[x.bi].head))+'</li>':'')+(x.k==='rest'?'<li class="rt">Rest <small>'+fmt(x.d)+'</small></li>':x.k==='prep'?'<li>Get ready <small>'+fmt(x.d)+'</small></li>':x.k==='warm'?'<li>'+esc(x.n)+' <small>'+(/^(warm[\s-]?up|cool[\s-]?down)$/i.test(x.n)?'':(x.role==='cooldown'?'cool-down ':'warm-up '))+fmt(x.d)+'</small></li>':'<li>'+esc(x.n)+' <small>'+esc(rwRepsText(x))+'</small></li>')).join('');
  $('rwnext').innerHTML=up?'<h3>Coming up</h3><ul>'+up+'</ul>':'';
  rwClock();
 }
@@ -1554,11 +1619,12 @@ function openLogRW(completed,secs,R,timeUp){
  doneS.forEach(x=>{const q=x.bi+':'+x.round;if(per[q])per[q].d++});
  const rd=Object.values(per).filter(v=>v.t&&v.d===v.t).length;
  const fb=workIdx()[0]!=null?workIdx()[0]:S.ab;
- LD=withBlock(fb,()=>({goal:goalRounds()||0,id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),ts:new Date().toISOString(),title:S.title||'',credit:S.credit||'',fmt:wkKind(),v2:1,plan:S.w.win||0,secs:Math.floor(secs),completed:!!completed,
+ LD=withBlock(fb,()=>({goal:goalRounds()||0,id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),ts:new Date().toISOString(),title:S.title||'',credit:S.credit||'',wid:LASTW||'',fmt:wkKind(),v2:1,plan:S.w.win||0,secs:Math.floor(secs),completed:!!completed,
   rounds:rd,eq:S.emom.eq||'',bells:S.emom.b===2?2:1,unit:S.unit,counted:doneS.reduce((a,x)=>a+(x.type==='reps'?(x.reps||0):0),0),effort:0,note:'',ex:[...seen.values()]}));
  $('logh').textContent=completed?(timeUp?'Time is up. How did it go?':'Done. How did it go?'):(timeUp?'Time limit reached. Save what you did?':'Stopped early. Save what you did?');
  $('logsub').textContent=withBlock(fb,wkHead)+(R.nb>1?' + '+(R.nb-1)+' more block'+(R.nb>2?'s':''):'')+' · '+fmt(LD.secs);
  renderLog();$('log').hidden=false;$('log').scrollTop=0;
+ {const x=LD;if(gCfg().url)gAuto(x).then(ok=>{if(ok&&LD===x)renderLog()})}
 }
 
 // Home actions
@@ -1627,7 +1693,7 @@ function toParse1(){
  return {title:S.title||'',credit:S.credit||null,rounds:w.rounds||null,windowSec:w.win||null,targetRounds:w.goal||null,restSec:w.rest||0,roundEverySec:w.ev||null,
   ladder:w.lad?{start:w.lad.start,step:w.lad.step,stop:w.lad.stop}:null,equipment:e.eq||'',weight:e.w||null,unit:e.w?(e.u||S.unit):null,bells:e.b===2?2:1,
   warmup:wu.length?wu:null,
-  items:ACTS().map(o=>({n:o.n.trim(),reps:o.r||null,seconds:o.s||null,meters:o.m||null,side:o.sd||null,everySec:o.ev||null,...(o.kcal?{kcal:o.kcal}:{}),...(o.kcalRep?{kcalRep:o.kcalRep}:{})}))};
+  items:ACTS().map(o=>({n:o.n.trim(),reps:o.r||null,seconds:o.s||null,meters:o.m||null,side:o.sd||null,everySec:o.ev||null,...(o.kcal?{kcal:o.kcal}:{}),...(o.kcalRep?{kcalRep:o.kcalRep}:{}),...(o.xid?{xid:o.xid}:{}),...(o.tags?{tags:o.tags}:{})}))};
 }
 function startEx(p,imgs,text){CUR={id:'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),ts:new Date().toISOString(),text:text||'',imgs:imgs||[],raw:p,draft:toParse(),warm0:JSON.stringify(S.warm)};
  // The default warm-up is not part of the post: keep it out of the example unless the post (or you) set it.
@@ -1651,11 +1717,11 @@ async function recEx(keep){
 }
 // ---------- parsing feedback: one row per typed workout you accept, sent to your own Google Form ----------
 // Correct = you accepted it unchanged; corrected = you changed something first (both versions are sent). Cancel sends nothing.
-const APP_VER='v2-dev-8';
+const APP_VER='v2-dev-23';
 const FB={url:'https://docs.google.com/forms/d/e/1FAIpQLSfaVAP6QBUUNHEjTZQph9UtNQi94UwFQnGocLkxX91TBqBJxQ/formResponse',f:{when:'entry.1184553673',ver:'entry.1918205693',input:'entry.1178902490',verdict:'entry.1390926158',changes:'entry.1472007713',parsed:'entry.82092753',final:'entry.1088935146',notes:'entry.1170894518'}};
 const FBK='iw2_fb_on',FBQ='iw2_fq';
 $('ver').textContent='Version '+APP_VER;
-const fbOn=()=>{try{return localStorage.getItem(FBK)==='1'}catch(e){return false}};
+const fbOn=()=>{try{return localStorage.getItem(FBK)!=='0'}catch(e){return true}};
 const fbQ=()=>{try{return JSON.parse(localStorage.getItem(FBQ)||'[]')}catch(e){return []}};
 const fbPut=q=>{try{localStorage.setItem(FBQ,JSON.stringify(q.slice(-200)))}catch(e){}};
 const fbItem=o=>[o.reps,o.n,o.seconds&&o.seconds+'s',o.meters&&o.meters+'m',o.side&&'('+o.side+')',o.everySec&&'every '+o.everySec+'s'].filter(Boolean).join(' ');
@@ -1666,10 +1732,10 @@ function fbDiff(a,b){
  const x=a.items.map(fbItem).join('; '),y=b.items.map(fbItem).join('; ');if(x!==y)d.push('activities: '+x+' -> '+y);
  return d;
 }
-function fbQueue(c,fin){
+function fbQueue(c,fin,tag){
  if(!fbOn())return;
  const d=fbDiff(c.draft,fin),q=fbQ();
- q.push({when:c.ts,ver:APP_VER,input:c.text,verdict:d.length?'corrected':'correct',changes:d.join('\n'),parsed:JSON.stringify(c.draft),final:JSON.stringify(fin),notes:(lastNotes||[]).join(' | ')});
+ q.push({when:c.ts,ver:APP_VER,input:c.text,verdict:tag||(d.length?'corrected':'correct'),changes:d.join('\n'),parsed:JSON.stringify(c.draft),final:JSON.stringify(fin),notes:(lastNotes||[]).join(' | ')});
  fbPut(q);paintFb();fbFlush();
 }
 let fbBusy=false;
@@ -1682,7 +1748,7 @@ async function fbFlush(){
    const body=new URLSearchParams();
    for(const [k,v] of Object.entries(q[0]))if(FB.f[k])body.set(FB.f[k],v);
    // The form does not answer cross-site requests, so a reply cannot be read; a network failure throws and the row stays queued
-   await fetch(FB.url,{method:'POST',mode:'no-cors',body});
+   await fetch(FB.url,{method:'POST',mode:'no-cors',body,keepalive:true});
    q=fbQ();q.shift();fbPut(q);
   }
  }catch(e){}
@@ -1693,6 +1759,105 @@ function paintFb(){
  $('fbon').textContent=fbOn()?'Sending: on':'Sending: off';
  $('fbst').textContent=!FB.url?'Not connected to a form yet.':n?n+' waiting to send'+(navigator.onLine?'':' (offline)'):'Nothing waiting.';
 }
+// ---------- Garmin, through your own helper (apps-script/Code.gs). Read only. The Garmin key lives in the helper, never here. ----------
+const GH='iw2_garmin_helper';
+const gCfg=()=>{try{return JSON.parse(localStorage.getItem(GH)||'null')||{}}catch(e){return {}}};
+// One call to the helper. It always answers {ok:true,data} or {ok:false,status,error}. The password rides in the address
+// because a web page cannot send custom headers to a Google Script without being blocked.
+async function gCall(route,params){
+ const c=gCfg(),q=new URLSearchParams({r:route,...(params||{}),pw:c.pw});
+ const r=await fetch(c.url+(c.url.includes('?')?'&':'?')+q);
+ let j=null;try{j=await r.json()}catch(e){}
+ if(!j||typeof j!=='object')return {ok:false,status:r.status,error:'The helper did not answer properly. Check the address (it should end in /exec).'};
+ return j;
+}
+// Field names and types of a sample, two levels deep, never the values
+function gShape(o,p,d,out){
+ if(out.length>160||o==null)return;
+ for(const k of Object.keys(o)){
+  const v=o[k],path=p+k;
+  if(v&&typeof v==='object'&&!Array.isArray(v)&&d<2)gShape(v,path+'.',d+1,out);
+  else out.push(path+': '+(Array.isArray(v)?'list of '+v.length:v===null?'empty':typeof v))}
+}
+const gWhy=r=>r.status===401?(r.error||'The helper did not accept the password, or Garmin did not accept the key.')
+ :r.status===404?'The helper does not know that request. Check that the helper is the latest version.'
+ :(r.error||'The helper answered with an error (HTTP '+r.status+').');
+const gOff='Could not reach the helper. Check the address and your connection.';
+async function gTest(){
+ const st=$('gst'),pre=$('gout');pre.hidden=true;
+ const c=gCfg();if(!c.url||!c.pw){st.textContent='Save the helper address and password first.';return}
+ st.textContent='Asking the helper to reach Garmin…';
+ try{
+  let r=await gCall('ping');if(!r.ok){st.textContent=gWhy(r);return}
+  st.textContent='Garmin accepted the key. Asking for your latest activity…';
+  r=await gCall('activities',{start:0,limit:1});if(!r.ok){st.textContent='The key works, but the activity request failed. '+gWhy(r);return}
+  const j=r.data,a=Array.isArray(j)?j[0]:((j&&(j.activities||j.activityList))||[])[0]||j,out=[];
+  gShape(a,'',0,out);
+  st.textContent='Connected. These are the fields Garmin sends for your latest activity (names only, no values). Copy them to me:';
+  pre.textContent=out.join('\n')||'(no fields)';pre.hidden=false;
+ }catch(e){st.textContent=e instanceof TypeError?gOff:('Could not read the answer: '+e.message)}
+}
+// Pull one logged workout's Garmin numbers. Only fields Garmin actually sent are kept; nothing is estimated.
+const gUTC=s=>{const t=Date.parse(String(s||'').replace(' ','T')+'Z');return isFinite(t)?t:0};
+function gPick(list,x){const e=new Date(x.ts).getTime(),b=e-(x.secs||0)*1000;let best=null,bo=0;
+ for(const a of list||[]){const s=gUTC(a.startTimeGMT),d=(a.elapsedDuration||a.duration||0)*1000;if(!s)continue;
+  const o=Math.min(e,s+d)-Math.max(b,s);if(o>bo&&Math.abs(s-b)<=45*60000){bo=o;best=a}}
+ return best}
+function gDigest(a){
+ const n=f=>typeof a[f]==='number'&&isFinite(a[f])&&a[f]>0?Math.round(a[f]*10)/10:0;
+ const g={id:a.activityId,name:a.activityName||'',type:(a.activityType&&a.activityType.typeKey)||''};
+ [['secs','duration'],['kcal','calories'],['hr','averageHR'],['hrMax','maxHR'],['te','aerobicTrainingEffect'],['teAn','anaerobicTrainingEffect'],['load','activityTrainingLoad']].forEach(([k,f])=>{if(n(f))g[k]=n(f)});
+ const z=[1,2,3,4,5].map(i=>n('hrTimeInZone_'+i));if(z.some(Boolean))g.zones=z.map(Math.round);
+ return g}
+function gLines(g){
+ const L=['Garmin: '+(g.name||'activity')+(g.type?' ('+g.type.replace(/_/g,' ')+')':'')];
+ if(g.hr)L.push('Heart rate '+Math.round(g.hr)+' average'+(g.hrMax?', '+Math.round(g.hrMax)+' max':''));
+ if(g.kcal)L.push(Math.round(g.kcal)+' calories (from Garmin)');
+ if(g.te||g.teAn)L.push('Training effect '+(g.te?'aerobic '+g.te:'')+(g.te&&g.teAn?' · ':'')+(g.teAn?'anaerobic '+g.teAn:''));
+ if(g.load)L.push('Training load '+Math.round(g.load));
+ if(g.zones)L.push('Time in heart rate zones: '+g.zones.map((s,i)=>'Z'+(i+1)+' '+fmt(s)).join(' · '));
+ return L}
+// Quiet match: no messages. Used when a workout is logged, and again on app open for the last day's workouts the watch had not synced yet.
+async function gAuto(x){
+ if(!gCfg().url||!gCfg().pw||x.g)return false;
+ x.gtry=(x.gtry||0)+1;
+ try{
+  const r=await gCall('activities',{start:0,limit:30});if(!r.ok)return false;
+  const j=r.data,a=gPick(Array.isArray(j)?j:(j&&(j.activities||j.activityList))||[],x);
+  if(!a)return false;x.g=gDigest(a);return true;
+ }catch(e){return false}finally{if(HIST.includes(x))saveLocal()}
+}
+setTimeout(async()=>{
+ const todo=HIST.filter(x=>!x.g&&(x.gtry||0)<4&&Date.now()-new Date(x.ts).getTime()<864e5);
+ let any=false;for(const x of todo.slice(0,5))any=(await gAuto(x))||any;
+ if(any){renderHome();if(!$('hist').hidden)renderHist()}
+},5000);
+let GMSG={id:'',t:''};
+async function gMatch(id){
+ const x=HIST.find(h=>h.id===id);if(!x)return;
+ GMSG={id,t:'Asking Garmin…'};renderHist();
+ try{
+  const r=await gCall('activities',{start:0,limit:30});
+  if(!r.ok){GMSG.t=gWhy(r);renderHist();return}
+  const j=r.data,list=Array.isArray(j)?j:(j&&(j.activities||j.activityList))||[];
+  const a=gPick(list,x);
+  if(!a){GMSG.t='No Garmin activity overlaps this workout in your latest 30. Did the watch record it?';renderHist();return}
+  x.g=gDigest(a);saveLocal();GMSG={id:'',t:''};
+ }catch(e){GMSG.t=e instanceof TypeError?gOff:('Could not read the answer: '+e.message)}
+ renderHist();
+}
+const gPaint=()=>{const c=gCfg();$('gst').textContent=c.url?'Helper saved: '+c.url.replace(/^https?:\/\//,''):'Not set up yet.';$('ghelp').value=c.url||''};
+$('gsave').addEventListener('click',()=>{const url=$('ghelp').value.trim(),pw=$('gpw').value||gCfg().pw||'';
+ if(!/^https:\/\/\S+$/.test(url)){$('gst').textContent='The helper address must start with https:// and end in /exec';return}
+ if(!pw){$('gst').textContent='Enter the helper password.';return}
+ try{localStorage.setItem(GH,JSON.stringify({url,pw}))}catch(e){}$('gpw').value='';$('gout').hidden=true;gPaint()});
+$('gdel').addEventListener('click',()=>{try{localStorage.removeItem(GH);localStorage.removeItem('iw2_garmin_key')}catch(e){}$('gout').hidden=true;$('gpw').value='';gPaint()});
+$('gtest').addEventListener('click',gTest);
+try{localStorage.removeItem('iw2_garmin_key')}catch(e){}   // an earlier test build kept the Garmin key here; it does not belong on the phone
+gPaint();
+// A send that failed (phone locked, no signal) is retried whenever the app opens, comes back to the front or goes online
+setTimeout(fbFlush,1500);window.addEventListener('online',fbFlush);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')fbFlush()});
 $('fbon').addEventListener('click',()=>{try{localStorage.setItem(FBK,fbOn()?'0':'1')}catch(e){}paintFb();fbFlush()});
 $('rvfb').addEventListener('click',()=>{recEx(true);const b=$('rvfb');b.textContent=fbOn()?'Feedback saved ✓':'Not sent: turn on Parsing feedback in About';setTimeout(()=>{b.textContent='Save feedback'},2500)});
 window.addEventListener('online',fbFlush);paintFb();setTimeout(fbFlush,3000);
@@ -2033,6 +2198,8 @@ function readLocal(text0){
  const text=text0,txt=spoken(text0);
  const mp=parseMulti(txt),p=mp?mp.parts.find(x=>x.role==='work').p:parseLocal(txt);
  if(!p){impMsg('Could not find any exercises in that. Try "5 rounds: 10 swings, 10 squats".',1);return}
+ // A warm-up or cool-down is only there when the text asks for one (it used to carry over from the last workout)
+ try{if(!(mp&&mp.parts.some(x=>x.role==='warmup')))S.warm.on=false;if(!(mp&&mp.parts.some(x=>x.role==='cooldown')))S.cool.on=false}catch(e){}
  const snap0=JSON.stringify(S),notes=mp?applyMulti(mp):applyParsed(p).concat(p.assumptions);
  PREV_SRC=SRC;setSrc([{t:'txt',v:String(text).slice(0,4000)}]);startEx(p,[],String(text).slice(0,4000));
  save();renderHome();impMsg('');stageReview(snap0,'Read from your text',notes);
@@ -2048,6 +2215,26 @@ async function saveFile(name,data){
 }
 
 // ---------- Results: log after a workout, keep history in the database ----------
+// ---------- saved workouts and the people who made them: data only, nothing shows them yet (see SCHEMA.md) ----------
+// SAVED: every workout you start from a typed / pasted / photographed post, so it can be used again: {id, sig, credit, ts, last, uses, src, workout:{title, unit, blocks}}
+// PEOPLE: one entry per credited handle, keyed by lower-case handle: {handle, first, last, fav, notes}. A logged session points at its workout by wid.
+const WK='iw2_lib',PK='iw2_people';
+let SAVED=[],PEOPLE={},LASTW='';
+try{SAVED=JSON.parse(localStorage.getItem(WK)||'[]')}catch(e){SAVED=[]}
+try{PEOPLE=JSON.parse(localStorage.getItem(PK)||'{}')}catch(e){PEOPLE={}}
+const persist=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const hash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return (h>>>0).toString(36)};
+function libSave(text){
+ try{
+  const credit=S.credit||'',now=new Date().toISOString();
+  const wk=JSON.parse(JSON.stringify({title:S.title||'',unit:S.unit,blocks:S.blocks})),sig=hash(JSON.stringify(wk.blocks));
+  let w=SAVED.find(x=>x.sig===sig&&x.credit===credit);
+  if(w){w.uses=(w.uses||1)+1;w.last=now}
+  else{w={id:'w'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),sig,credit,ts:now,last:now,uses:1,src:String(text||'').slice(0,4000),workout:wk};SAVED.unshift(w);if(SAVED.length>300)SAVED.length=300}
+  LASTW=w.id;persist(WK,SAVED);
+  if(credit){const h=credit.toLowerCase(),p=PEOPLE[h]||(PEOPLE[h]={handle:credit,first:now,fav:0,notes:''});p.handle=credit;p.last=now;persist(PK,PEOPLE)}
+ }catch(e){}
+}
 const HK='iw2_hist';
 let HIST=[],hdb=null,huid=null,LD=null,logPrompted=false,logThenHome=false,openHid=null,delHid=null;
 try{HIST=JSON.parse(localStorage.getItem(HK)||'[]')}catch(e){HIST=[]}
@@ -2078,6 +2265,7 @@ function renderLog(){
  h+=`<div class="row2"><span>${x.fmt==='blk'?'Blocks completed':x.fmt==='sets'?'Sets completed':'Rounds completed'}</span>${stL('rd',x.rounds)}</div>`;
  h+=`<div class="row2"><span>Time</span><b>${fmt(x.secs)}${x.completed?'':' · stopped early'}</b></div>`;
  if(x.counted)h+=`<div class="row2"><span>Reps you counted</span><b>${x.counted}</b></div>`;
+ if(x.g&&(x.g.hr||x.g.kcal))h+=`<div class="row2"><span>From Garmin</span><b>${[x.g.hr?Math.round(x.g.hr)+' bpm':'',x.g.kcal?Math.round(x.g.kcal)+' cal':''].filter(Boolean).join(' · ')}</b></div>`;
  h+='</div>';
  if(x.ex.length){
   h+='<h3>What you did</h3><div class="rv">'+x.ex.map((o,i)=>`<div class="ex" style="padding:10px 0"><b>${esc(o.n)}</b>
@@ -2118,12 +2306,15 @@ function renderHist(){
  if(!HIST.length)h+='<p class="note" style="margin-top:18px;color:var(--mut)">Nothing logged yet. After a workout you get a short form with the reps and weights pre-filled.</p>';
  h+=HIST.map(x=>{
   const open=openHid===x.id,rl=x.fmt==='blk'?'blocks':'rounds';
-  const meta=[FNAME[x.fmt]||'',x.credit?'by @'+x.credit:'',fmt(x.secs||0)+(x.completed||!x.plan?'':' of '+fmt(x.plan||0)),x.rounds?x.rounds+' '+rl:'',x.effort?'effort '+x.effort+'/5':''].filter(Boolean).join(' · ');
+  const meta=[FNAME[x.fmt]||'',x.credit?'by @'+x.credit:'',fmt(x.secs||0)+(x.completed||!x.plan?'':' of '+fmt(x.plan||0)),x.rounds?x.rounds+' '+rl:'',x.g&&x.g.hr?Math.round(x.g.hr)+' bpm':'',x.g&&x.g.kcal?Math.round(x.g.kcal)+' cal':'',x.effort?'effort '+x.effort+'/5':''].filter(Boolean).join(' · ');
   let d='';
   if(open){
    d='<div class="hdet">'+(x.ex||[]).map(o=>`<p>${o.r?o.r+' × ':''}${esc(o.n)}${o.w?' · '+o.w+' '+esc(x.unit||'')+(x.bells===2?' each':''):''}</p>`).join('')
     +(x.eq?`<p style="color:var(--mut)">${esc({kb:'Kettlebell',db:'Dumbbell',bb:'Barbell'}[x.eq]||'')}${x.bells===2?' · two':''}</p>`:'')
     +(x.note?`<p>“${esc(x.note)}”</p>`:'')
+    +(x.g?gLines(x.g).map((l,i)=>`<p style="${i?'':'font-weight:700;'}color:var(--mut)">${esc(l)}</p>`).join('')+`<button class="del" data-hgrm="${esc(x.id)}">Remove Garmin data</button>`
+     :(gCfg().url?`<button class="del" data-hgar="${esc(x.id)}">Match with Garmin</button>`:''))
+    +(GMSG.id===x.id&&GMSG.t?`<p style="color:var(--mut)">${esc(GMSG.t)}</p>`:'')
     +(x.pend?'<p style="color:var(--mut)">Not synced yet</p>':'')
     +`<button class="del" data-hdel="${esc(x.id)}">${delHid===x.id?'Tap again to delete':'Delete'}</button></div>`;
   }
@@ -2153,6 +2344,8 @@ $('hcsv').addEventListener('click',async()=>{
 $('histb').addEventListener('click',ev=>{
  const del=ev.target.closest('[data-hdel]');
  if(del){const id=del.dataset.hdel;if(delHid===id){delHid=null;openHid=null;removeSession(id)}else{delHid=id;renderHist()}return}
+ const ga=ev.target.closest('[data-hgar]');if(ga){gMatch(ga.dataset.hgar);return}
+ const gr=ev.target.closest('[data-hgrm]');if(gr){const x=HIST.find(h=>h.id===gr.dataset.hgrm);if(x){delete x.g;saveLocal();renderHist()}return}
  const r=ev.target.closest('[data-hx]');if(r){openHid=openHid===r.dataset.hx?null:r.dataset.hx;delHid=null;renderHist()}
 });
 
