@@ -350,6 +350,13 @@ ul.xl{list-style:none;margin:0;padding:0}ul.xl:empty{display:none}
  <h3 class="hh">Parsing feedback</h3>
  <div class="rv"><p style="margin:0 0 10px;color:var(--mut)">When on, each typed workout you accept is sent to a form you own: what you typed, what the reader produced, and what you started with. Cancel sends nothing.</p>
  <button class="origb" id="fbon"></button><p style="margin:10px 0 0;color:var(--mut)" id="fbst" aria-live="polite"></p></div>
+ <h3 class="hh">Account (preview)</h3>
+ <div class="rv"><p style="margin:0 0 10px;color:var(--mut)">Sign in with the email and password you were given. Accounts are invite-only for now. Your email and password go to the app's database service (Supabase). The app works the same without an account. Nothing is uploaded yet.</p>
+ <div id="sbin"><input id="sbemail" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Your email" style="width:100%;font:inherit;font-size:16px;color:var(--ink);padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)">
+ <input id="sbpw" type="password" autocomplete="current-password" placeholder="Password" style="width:100%;font:inherit;font-size:16px;color:var(--ink);padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);margin-top:8px">
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="origb" id="sbgo">Sign in</button></div></div>
+ <div id="sbon" hidden style="gap:8px;flex-wrap:wrap"><button class="origb" id="sbchk">Check connection</button><button class="origb" id="sbout">Sign out</button></div>
+ <p style="margin:10px 0 0;color:var(--mut)" id="sbst" aria-live="polite"></p></div>
  <h3 class="hh">Garmin (personal)</h3>
  <div class="rv"><p style="margin:0 0 10px;color:var(--mut)">Reads your own activities from Garmin Connect through your own small helper (see apps-script/README.md). Your Garmin key stays in the helper, not on this phone. For now this only tests the connection and shows the names of the fields Garmin sends back.</p>
  <input id="ghelp" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Helper address, https://script.google.com/…/exec" style="width:100%;font:inherit;font-size:16px;color:var(--ink);padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);margin-bottom:8px">
@@ -1717,7 +1724,7 @@ async function recEx(keep){
 }
 // ---------- parsing feedback: one row per typed workout you accept, sent to your own Google Form ----------
 // Correct = you accepted it unchanged; corrected = you changed something first (both versions are sent). Cancel sends nothing.
-const APP_VER='v2-dev-24';
+const APP_VER='v2-dev-26';
 const FB={url:'https://docs.google.com/forms/d/e/1FAIpQLSfaVAP6QBUUNHEjTZQph9UtNQi94UwFQnGocLkxX91TBqBJxQ/formResponse',f:{when:'entry.1184553673',ver:'entry.1918205693',input:'entry.1178902490',verdict:'entry.1390926158',changes:'entry.1472007713',parsed:'entry.82092753',final:'entry.1088935146',notes:'entry.1170894518'}};
 const FBK='iw2_fb_on',FBQ='iw2_fq';
 $('ver').textContent='Version '+APP_VER;
@@ -1759,6 +1766,63 @@ function paintFb(){
  $('fbon').textContent=fbOn()?'Sending: on':'Sending: off';
  $('fbst').textContent=!FB.url?'Not connected to a form yet.':n?n+' waiting to send'+(navigator.onLine?'':' (offline)'):'Nothing waiting.';
 }
+// ---------- Account (Supabase), email and password sign-in (invite-only: the owner creates accounts in the dashboard). The publishable key is meant to ship inside the app: what protects the data is the
+// row-level rules in the database (tested with supabase/0002_privacy_check.sql). The secret/service key must never be here. ----------
+const SB_URL='https://tnvfmqofrozxxhljsexx.supabase.co',SB_KEY='sb_publishable_1zdg6pfXkNrRaKmK5EOaRg_fBSBqjY7',SBK='iw2_sb';
+const sbSess=()=>{try{return JSON.parse(localStorage.getItem(SBK)||'null')}catch(e){return null}};
+const sbStore=s=>{try{s?localStorage.setItem(SBK,JSON.stringify(s)):localStorage.removeItem(SBK)}catch(e){}};
+async function sbFetch(path,opt,tok){
+ const r=await fetch(SB_URL+path,{...(opt||{}),headers:{apikey:SB_KEY,'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})}});
+ let j=null;try{j=await r.json()}catch(e){}
+ return {ok:r.ok,status:r.status,j};
+}
+const sbMsg=r=>(r.j&&(r.j.msg||r.j.message||r.j.error_description||r.j.error))||('HTTP '+r.status);
+function sbKeep(j,email){
+ if(!j||!j.access_token)return null;
+ const s={at:j.access_token,rt:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000,email:(j.user&&j.user.email)||email||''};
+ sbStore(s);return s;
+}
+// A valid access token, refreshed when it is about to run out. Empty text means not signed in (or offline).
+async function sbToken(){
+ const s=sbSess();if(!s)return '';
+ if(Date.now()<s.exp-60000)return s.at;
+ try{
+  const r=await sbFetch('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:s.rt})});
+  if(r.ok){const n=sbKeep(r.j,s.email);return n?n.at:''}
+  if(r.status>=400&&r.status<500){sbStore(null);sbPaint()}
+ }catch(e){}
+ return '';
+}
+function sbPaint(){
+ const s=sbSess();
+ $('sbin').hidden=!!s;$('sbon').style.display=s?'flex':'none';
+ if(s)$('sbst').textContent='Signed in as '+(s.email||'your account')+'. Nothing syncs yet.';
+ else if(!$('sbst').textContent||/^Signed in/.test($('sbst').textContent))$('sbst').textContent='Not signed in. The app works the same without an account.';
+}
+$('sbgo').addEventListener('click',async()=>{
+ const email=$('sbemail').value.trim().toLowerCase(),pw=$('sbpw').value,st=$('sbst');
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||!pw){st.textContent='Type your email and password.';return}
+ st.textContent='Signing in…';
+ try{
+  const r=await sbFetch('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email,password:pw})});
+  if(!r.ok||!sbKeep(r.j,email)){st.textContent=r.status===400?'That email and password were not accepted. Accounts are created by the owner in the dashboard.':'Could not sign in: '+sbMsg(r);return}
+  $('sbpw').value='';sbPaint();
+ }catch(e){st.textContent=e instanceof TypeError?'Could not reach the service. Check your connection.':('Could not sign in: '+e.message)}
+});
+$('sbchk').addEventListener('click',async()=>{
+ const st=$('sbst');st.textContent='Checking…';
+ try{
+  const tok=await sbToken();if(!tok){st.textContent='You are not signed in any more. Sign in again.';sbPaint();return}
+  const r=await sbFetch('/rest/v1/workouts?select=id&limit=50',{method:'GET'},tok);
+  st.textContent=r.ok?'Connected. Your account can reach its own workout list ('+(Array.isArray(r.j)?r.j.length:0)+' saved on the server). Nothing is uploaded yet.':'The service answered with an error: '+sbMsg(r);
+ }catch(e){st.textContent=e instanceof TypeError?'Could not reach the service. Check your connection.':('Could not check: '+e.message)}
+});
+$('sbout').addEventListener('click',async()=>{
+ const tok=await sbToken();
+ if(tok){try{await sbFetch('/auth/v1/logout',{method:'POST'},tok)}catch(e){}}
+ sbStore(null);$('sbst').textContent='';sbPaint();
+});
+sbPaint();
 // ---------- Garmin, through your own helper (apps-script/Code.gs). Read only. The Garmin key lives in the helper, never here. ----------
 const GH='iw2_garmin_helper';
 const gCfg=()=>{try{return JSON.parse(localStorage.getItem(GH)||'null')||{}}catch(e){return {}}};
