@@ -351,11 +351,11 @@ ul.xl{list-style:none;margin:0;padding:0}ul.xl:empty{display:none}
  <div class="rv"><p style="margin:0 0 10px;color:var(--mut)">When on, each typed workout you accept is sent to a form you own: what you typed, what the reader produced, and what you started with. Cancel sends nothing.</p>
  <button class="origb" id="fbon"></button><p style="margin:10px 0 0;color:var(--mut)" id="fbst" aria-live="polite"></p></div>
  <h3 class="hh">Account (preview)</h3>
- <div class="rv"><p style="margin:0 0 10px;color:var(--mut)">Sign in with the email and password you were given. Accounts are invite-only for now. Your email and password go to the app's database service (Supabase). The app works the same without an account. Nothing is uploaded yet.</p>
+ <div class="rv"><p style="margin:0 0 10px;color:var(--mut)">Sign in with the email and password you were given. Accounts are invite-only for now. When you are signed in, your history, saved workouts and the people you credit are copied to your private space on the app's database service (Supabase) so they are backed up and reach your other devices. The app works the same without an account.</p>
  <div id="sbin"><input id="sbemail" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Your email" style="width:100%;font:inherit;font-size:16px;color:var(--ink);padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)">
  <input id="sbpw" type="password" autocomplete="current-password" placeholder="Password" style="width:100%;font:inherit;font-size:16px;color:var(--ink);padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);margin-top:8px">
  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="origb" id="sbgo">Sign in</button></div></div>
- <div id="sbon" hidden style="gap:8px;flex-wrap:wrap"><button class="origb" id="sbchk">Check connection</button><button class="origb" id="sbout">Sign out</button></div>
+ <div id="sbon" hidden style="gap:8px;flex-wrap:wrap"><button class="origb" id="sbsync">Sync now</button><button class="origb" id="sbbak">Save backup file</button><button class="origb" id="sbchk">Check connection</button><button class="origb" id="sbout">Sign out</button></div>
  <p style="margin:10px 0 0;color:var(--mut)" id="sbst" aria-live="polite"></p></div>
  <h3 class="hh">Garmin (personal)</h3>
  <div class="rv"><p style="margin:0 0 10px;color:var(--mut)">Reads your own activities from Garmin Connect through your own small helper (see apps-script/README.md). Your Garmin key stays in the helper, not on this phone. For now this only tests the connection and shows the names of the fields Garmin sends back.</p>
@@ -1724,7 +1724,7 @@ async function recEx(keep){
 }
 // ---------- parsing feedback: one row per typed workout you accept, sent to your own Google Form ----------
 // Correct = you accepted it unchanged; corrected = you changed something first (both versions are sent). Cancel sends nothing.
-const APP_VER='v2-dev-26';
+const APP_VER='v2-dev-27';
 const FB={url:'https://docs.google.com/forms/d/e/1FAIpQLSfaVAP6QBUUNHEjTZQph9UtNQi94UwFQnGocLkxX91TBqBJxQ/formResponse',f:{when:'entry.1184553673',ver:'entry.1918205693',input:'entry.1178902490',verdict:'entry.1390926158',changes:'entry.1472007713',parsed:'entry.82092753',final:'entry.1088935146',notes:'entry.1170894518'}};
 const FBK='iw2_fb_on',FBQ='iw2_fq';
 $('ver').textContent='Version '+APP_VER;
@@ -1772,7 +1772,7 @@ const SB_URL='https://tnvfmqofrozxxhljsexx.supabase.co',SB_KEY='sb_publishable_1
 const sbSess=()=>{try{return JSON.parse(localStorage.getItem(SBK)||'null')}catch(e){return null}};
 const sbStore=s=>{try{s?localStorage.setItem(SBK,JSON.stringify(s)):localStorage.removeItem(SBK)}catch(e){}};
 async function sbFetch(path,opt,tok){
- const r=await fetch(SB_URL+path,{...(opt||{}),headers:{apikey:SB_KEY,'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})}});
+ const r=await fetch(SB_URL+path,{...(opt||{}),headers:{apikey:SB_KEY,'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{}),...((opt&&opt.headers)||{})}});
  let j=null;try{j=await r.json()}catch(e){}
  return {ok:r.ok,status:r.status,j};
 }
@@ -1796,7 +1796,7 @@ async function sbToken(){
 function sbPaint(){
  const s=sbSess();
  $('sbin').hidden=!!s;$('sbon').style.display=s?'flex':'none';
- if(s)$('sbst').textContent='Signed in as '+(s.email||'your account')+'. Nothing syncs yet.';
+ if(s)$('sbst').textContent='Signed in as '+(s.email||'your account')+'. '+(SYNCMSG||'Not synced yet.');
  else if(!$('sbst').textContent||/^Signed in/.test($('sbst').textContent))$('sbst').textContent='Not signed in. The app works the same without an account.';
 }
 $('sbgo').addEventListener('click',async()=>{
@@ -1806,7 +1806,7 @@ $('sbgo').addEventListener('click',async()=>{
  try{
   const r=await sbFetch('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email,password:pw})});
   if(!r.ok||!sbKeep(r.j,email)){st.textContent=r.status===400?'That email and password were not accepted. Accounts are created by the owner in the dashboard.':'Could not sign in: '+sbMsg(r);return}
-  $('sbpw').value='';sbPaint();
+  $('sbpw').value='';sbPaint();sbSync(false);
  }catch(e){st.textContent=e instanceof TypeError?'Could not reach the service. Check your connection.':('Could not sign in: '+e.message)}
 });
 $('sbchk').addEventListener('click',async()=>{
@@ -1814,14 +1814,92 @@ $('sbchk').addEventListener('click',async()=>{
  try{
   const tok=await sbToken();if(!tok){st.textContent='You are not signed in any more. Sign in again.';sbPaint();return}
   const r=await sbFetch('/rest/v1/workouts?select=id&limit=50',{method:'GET'},tok);
-  st.textContent=r.ok?'Connected. Your account can reach its own workout list ('+(Array.isArray(r.j)?r.j.length:0)+' saved on the server). Nothing is uploaded yet.':'The service answered with an error: '+sbMsg(r);
+  st.textContent=r.ok?'Connected. Your account can reach its own workout list ('+(Array.isArray(r.j)?r.j.length:0)+' saved on the server).':'The service answered with an error: '+sbMsg(r);
  }catch(e){st.textContent=e instanceof TypeError?'Could not reach the service. Check your connection.':('Could not check: '+e.message)}
 });
 $('sbout').addEventListener('click',async()=>{
  const tok=await sbToken();
  if(tok){try{await sbFetch('/auth/v1/logout',{method:'POST'},tok)}catch(e){}}
- sbStore(null);$('sbst').textContent='';sbPaint();
+ sbStore(null);try{localStorage.removeItem(SBC)}catch(e){}SYNCMSG='';$('sbst').textContent='';sbPaint();
 });
+// ---------- Sync (Supabase). Order: send deletions, pull what changed on the server, then push what changed here.
+// Each synced item gets a uid (the database id). `sy` is a fingerprint of the item as last synced, so only changed items are sent.
+// Sessions are only ever added or marked deleted. Saved workouts and people: the newer `last` wins. A copy of everything is kept
+// in iw2_prebackup before the very first sync. Sign-out keeps your local data but forgets the sync position.
+const SBC='iw2_sb_cur',SBD='iw2_sb_del',SBB='iw2_prebackup';
+let SYNCING=false,SYNCMSG='';
+const newUid=()=>(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==='x'?r:(r&3|8)).toString(16)});
+const jget=(k,d)=>{try{return JSON.parse(localStorage.getItem(k)||'null')||d}catch(e){return d}};
+const sbTomb=(t,u)=>{const q=jget(SBD,[]);q.push({t,u});persist(SBD,q)};
+const syHash=o=>{const c={...o};delete c.sy;delete c.pend;return hash(JSON.stringify(c))};
+const syBody=o=>{const c={...o};delete c.sy;delete c.pend;return c};
+async function sbSync(quiet){
+ if(SYNCING||!sbSess())return;
+ SYNCING=true;
+ const say=m=>{if(!quiet)$('sbst').textContent=m};
+ try{
+  const tok=await sbToken();if(!tok){say('Not signed in.');return}
+  say('Syncing…');
+  if(!localStorage.getItem(SBB)&&!jget(SBC,null)){try{localStorage.setItem(SBB,JSON.stringify({at:new Date().toISOString(),hist:HIST,lib:SAVED,people:PEOPLE}))}catch(e){}}
+  const cur=jget(SBC,{}),H=(p,o)=>sbFetch(p,o,tok);
+  const need=r=>{if(!r.ok)throw new Error(sbMsg(r));return r.j};
+  // 1. deletions made on this phone
+  const dq=jget(SBD,[]);
+  for(const d of dq.slice()){
+   need(await H('/rest/v1/'+d.t+'?id=eq.'+encodeURIComponent(d.u),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({deleted_at:new Date().toISOString()})}));
+   dq.splice(dq.indexOf(d),1);persist(SBD,dq);
+  }
+  // 2. pull
+  const get=async(tbl,cols)=>need(await H('/rest/v1/'+tbl+'?select='+cols+(cur[tbl]?'&updated_at=gte.'+encodeURIComponent(cur[tbl]):'')+'&order=updated_at.asc&limit=1000'))||[];
+  let changed=false,pulled=0;
+  for(const r of await get('sessions','id,body,deleted_at,updated_at')){
+   cur.sessions=r.updated_at;
+   let i=HIST.findIndex(x=>x.uid===r.id);
+   if(i<0&&r.body&&r.body.id)i=HIST.findIndex(x=>x.id===r.body.id&&!x.uid);
+   if(r.deleted_at){if(i>=0){HIST.splice(i,1);changed=true}continue}
+   if(i>=0){if(!HIST[i].uid){HIST[i].uid=r.id;changed=true}continue}
+   if(r.body){const x={...r.body,uid:r.id};x.sy=syHash(x);HIST.push(x);changed=true;pulled++}
+  }
+  for(const r of await get('workouts','id,body,deleted_at,updated_at')){
+   cur.workouts=r.updated_at;if(r.deleted_at||!r.body)continue;
+   const w=SAVED.find(x=>x.uid===r.id)||SAVED.find(x=>x.sig===r.body.sig&&x.credit===r.body.credit);
+   if(!w){const n={...r.body,uid:r.id};n.sy=syHash(n);SAVED.push(n);changed=true;pulled++}
+   else{if(!w.uid){w.uid=r.id;changed=true}
+    if(w.uid===r.id&&String(r.body.last||'')>String(w.last||'')){Object.assign(w,r.body,{uid:r.id});w.sy=syHash(w);changed=true}}
+  }
+  for(const r of await get('people','id,handle,body,deleted_at,updated_at')){
+   cur.people=r.updated_at;if(r.deleted_at||!r.body)continue;
+   const p=PEOPLE[r.handle];
+   if(!p){const n={...r.body,handle:r.body.handle||r.handle,uid:r.id};n.sy=syHash(n);PEOPLE[r.handle]=n;changed=true;pulled++}
+   else{if(!p.uid){p.uid=r.id;changed=true}
+    if(p.uid===r.id&&String(r.body.last||'')>String(p.last||'')){Object.assign(p,r.body,{uid:r.id});p.sy=syHash(p);changed=true}}
+  }
+  // 3. push what changed here
+  const up=async(tbl,rows,conf)=>{for(let i=0;i<rows.length;i+=100)need(await H('/rest/v1/'+tbl+(conf?'?on_conflict='+conf:''),{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(rows.slice(i,i+100))}))};
+  const dirty=a=>a.filter(x=>{if(!x.uid){x.uid=newUid();changed=true}return x.sy!==syHash(x)});
+  const dh=dirty(HIST),dw=dirty(SAVED),dp=dirty(Object.values(PEOPLE));
+  const iso=v=>{const t=new Date(v).getTime();return isFinite(t)?new Date(t).toISOString():null};
+  await up('sessions',dh.map(x=>({id:x.uid,started_at:iso(new Date(x.ts).getTime()-(x.secs||0)*1000),ended_at:iso(x.ts),body:syBody(x)})));
+  await up('workouts',dw.map(x=>({id:x.uid,title:(x.workout&&x.workout.title)||'',credit_handle:x.credit||'',content_hash:x.sig||'',body:syBody(x)})));
+  await up('people',dp.map(x=>({id:x.uid,handle:String(x.handle||'').toLowerCase(),body:syBody(x)})),'owner_id,handle');
+  [...dh,...dw,...dp].forEach(x=>{x.sy=syHash(x)});
+  persist(SBC,cur);
+  SAVED.sort((a,b)=>String(b.last||'').localeCompare(String(a.last||'')));sortHist();
+  saveLocal();persist(WK,SAVED);persist(PK,PEOPLE);
+  const tm=new Date().toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+  SYNCMSG='Synced '+tm+(dh.length+dw.length+dp.length?', sent '+(dh.length+dw.length+dp.length):'')+(pulled?', received '+pulled:'')+'.';
+  if(changed)renderHome();
+ }catch(e){
+  SYNCMSG=e instanceof TypeError?'Sync waiting: no connection.':'Sync problem: '+e.message;
+ }finally{SYNCING=false;if(sbSess())sbPaint()}
+}
+$('sbsync').addEventListener('click',()=>sbSync(false));
+$('sbbak').addEventListener('click',async()=>{
+ const st=$('sbst'),txt=JSON.stringify({app:APP_VER,at:new Date().toISOString(),hist:HIST,saved:SAVED,people:PEOPLE},null,1);
+ try{await saveFile('instant-workout-backup-'+new Date().toISOString().slice(0,10)+'.json',txt);st.textContent='Backup saved: '+HIST.length+' sessions, '+SAVED.length+' saved workouts, '+Object.keys(PEOPLE).length+' people.'}
+ catch(e){if(e&&e.code==='declined'){st.textContent='Backup cancelled.';return}try{await navigator.clipboard.writeText(txt);st.textContent='Could not save a file here, so the backup was copied. Paste it into Notes.'}catch(_){st.textContent='Could not save or copy the backup here.'}}
+});
+setTimeout(()=>sbSync(true),6000);
 sbPaint();
 // ---------- Garmin, through your own helper (apps-script/Code.gs). Read only. The Garmin key lives in the helper, never here. ----------
 const GH='iw2_garmin_helper';
@@ -2316,10 +2394,11 @@ sortHist();
 async function persistSession(x){
  HIST.unshift(x);sortHist();
  if(hdb&&huid){try{const c={...x};delete c.pend;await hdb.doc('data/users/'+huid+'/'+x.id).set(c)}catch(e){x.pend=true}}else x.pend=true;
- saveLocal();renderHome();
+ saveLocal();renderHome();sbSync(true);
 }
 async function removeSession(id){
- HIST=HIST.filter(x=>x.id!==id);saveLocal();
+ {const it=HIST.find(x=>x.id===id);if(it&&it.uid)sbTomb('sessions',it.uid)}
+ HIST=HIST.filter(x=>x.id!==id);saveLocal();sbSync(true);
  if(hdb&&huid){try{await hdb.doc('data/users/'+huid+'/'+id).delete()}catch(e){}}
  renderHome();renderHist();
 }
