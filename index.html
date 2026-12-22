@@ -1130,6 +1130,7 @@ function applyParsed(p,app){
   if(i.xid&&EXCAT[i.xid])it.xid=String(i.xid);if(i.tags&&typeof i.tags==='object')it.tags=i.tags;
   if(+i.everySec>0)it.ev=cl(Math.round(i.everySec),5,3600);
   if(i.gear&&['kb','db','bb'].includes(i.gear.eq))it.gear=i.gear;
+  if(i.detail)it.d=String(i.detail).slice(0,40);
   if(it.m)delete it.s;
   if(it.s&&it.ev&&it.ev<it.s)it.ev=it.s;
   return it});
@@ -1727,7 +1728,7 @@ async function recEx(keep){
 }
 // ---------- parsing feedback: one row per typed workout you accept, sent to your own Google Form ----------
 // Correct = you accepted it unchanged; corrected = you changed something first (both versions are sent). Cancel sends nothing.
-const APP_VER='v2-dev-29';
+const APP_VER='v2-dev-33';
 const FB={url:'https://docs.google.com/forms/d/e/1FAIpQLSfaVAP6QBUUNHEjTZQph9UtNQi94UwFQnGocLkxX91TBqBJxQ/formResponse',f:{when:'entry.1184553673',ver:'entry.1918205693',input:'entry.1178902490',verdict:'entry.1390926158',changes:'entry.1472007713',parsed:'entry.82092753',final:'entry.1088935146',notes:'entry.1170894518'}};
 const FBK='iw2_fb_on',FBQ='iw2_fq';
 $('ver').textContent='Version '+APP_VER;
@@ -2109,13 +2110,20 @@ const TRS=(()=>{
   W('поперемін|поочередн|чергуюч|чередуя','alternating'),
   // exercises, longest phrases first
   W('взят[а-яії]*(?:\\s+гир[а-яії]*)?\\s+на\\s+груд','clean'),W('швунг','push press'),W('р[иы]в(?:ок|к)','snatch'),
+  W('за\\s+(?:гарнюч[а-яії]*\\s+)?гир[а-яії]*\\s+(?:йди\\s+)?до','buy kettlebells at'),
+  W('у мене(?: це)?','I have'),W('або','or'),
+  W('міня[а-яіїєґ]*\\s+(?:сторон|рук|ног)[а-яії]*','switch sides'),
+  W('кіл(?:и)?(?![а-яіїєґё])|кол(?:а|ами)?(?![а-яіїєґё])','rounds'),
+  W('(?:дві|два|двох|двух)\\s+гир[а-яії]*','two kettlebells'),
+  W('тяг[а-яії]*\\s+горил[а-яії]*','gorilla row'),W('взят[а-яії]*\\s+горил[а-яії]*','gorilla clean'),
+  W('кластер','cluster'),W('взят[а-яії]*','clean'),
   W('поштовх','push press'),W('толчок|толчк','jerk'),W('жим','press'),
   W('молоткови[а-яії]*\\s+(?:згинан|сгибан)','hammer curl'),
   W('(?:розгинан|разгибан)[а-яії]*\\s+(?:рук[а-яії]*\\s+)?на\\s+трицепс','tricep extension'),
   W('(?:згинан|сгибан)[а-яії]*\\s+(?:рук[а-яії]*\\s+)?на\\s+(?:біцепс|бицепс)','curl'),W('згинан|сгибан','curl'),
   W('присід|присед','squat'),W('віджим|отжим','push-up'),W('підтяг|подтяг','pull-up'),W('випад|выпад','lunge'),
   W('станов[а-яії]*\\s+тяг','deadlift'),W('тяг[а-яії]*\\s+сумо','sumo deadlift'),
-  W('тяг[а-яії]*\\s+(?:гир[а-яії]*\\s+)?в\\s+(?:нахил|наклон)','bent-over row'),
+  W('тяг[а-яії]*\\s+(?:гир[а-яії]*\\s+)?[ву]\\s+(?:нахил|наклон)','bent-over row'),
   W('трастер','thruster'),W('гало','halo'),W('пуловер','pullover'),
   W('американ[а-яії]*\\s+(?:мах|свін|свин)','american swing'),W('свін|свин|мах','swing'),
   W('берпі|бурпи','burpee'),W('планк','plank'),W('скручуван|скручиван','crunch'),W('скакалк','jump rope'),W('біг|бег','run'),
@@ -2131,12 +2139,138 @@ function fromCyrillic(t){
  for(const [re,en] of TRS)t=t.replace(re,en);
  return t;
 }
+// words that name a move, for telling a move from a sentence
+const EXW=/\b(?:burpees?|snatch(?:es)?|swings?|squats?|press(?:es)?|rows?|cleans?|jerks?|pulls?|push-?ups?|pull-?ups?|lunges?|deadlifts?|thrusters?|curls?|planks?|crunch(?:es)?|sit-?ups?|dips?|windmills?|get-?ups?)\b/i;
+// Tidy a pasted post line by line before it is read: bullets, dashes, pipes, "no X?" substitutions,
+// first-person prose, and headings that apply to the lines under them ("each side:", "Alternating sides:", "Right side").
+// Returns the cleaned lines, a rep count said for every move ("5 reps each"), and notes about what was assumed.
+// In a post with a bulleted list, the other lines are tagged "zzprose": they can still give rounds, rest and weight, but are not moves.
+function prepLines(lines){
+ lines=lines.flatMap(x=>x.split(/\s+(?=I have \d)/));
+ const notes=[],out=[],setsSeen=[];let mod=null,defReps=0,nb=0;
+ const BUL=/^\s*(?:(?:[■□▪▫●○◦‣⁃•·*]|[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]\uFE0F?|[-–—](?=[\sA-Za-z]))+\s*|\d+[.)]\s+)/u;
+ for(let l of lines){
+  l=l.replace(/[\uFE0F\u20E3]/g,'');
+  let isb=BUL.test(l);if(isb)nb++;
+  l=l.replace(BUL,'').replace(/(\d)\s*[–—]\s*(\d)/g,'$1-$2').replace(/\s*[|·]\s*/g,', ');
+  if(!l.trim()){mod=null;out.push({l:'',b:false});continue}
+  // a different version of the move, not part of the workout
+  if(/^\s*(?:no|without|don'?t have|can'?t)\b[^.!?\n]{0,50}\?/i.test(l)||/^\s*(?:want to|if the|if you|for an easier|to make it|that'?s \d)/i.test(l))continue;
+  // promotion is not part of the workout
+  if(/\bcomment\s+["“”']?[a-z]{2,12}["“”']?\s+(?:to|and)\b|\bfree for (?:a|\d+) (?:week|days?)\b|\bin my app\b|\bmy (?:kettlebell )?app\b|\blink in bio\b/i.test(l))continue;
+  // "switch sides" after the list: every move above is done on both sides
+  if(/\bswitch sides\b/i.test(l)){
+   let k=out.length,any=false;while(k>0&&out[k-1].b)k--;
+   for(let j=k;j<out.length;j++)if(!/\b(?:each|alt|alternating|side)\b/i.test(out[j].l)){out[j].l+=' each side';any=true}
+   if(any)notes.push('"Switch sides" was said. Every move above it is set as each side. Check it.');
+   l=l.replace(/[,;—–-]?\s*switch sides\.?/gi,'').replace(/^\s*(?:on 1 (?:arm|hand|leg)|on one (?:arm|hand|leg))\s*$/i,'');
+   if(!l.trim())continue}
+  // hashtag lines are not part of the workout
+  if(/^\s*#\w+(?:\s+#\w+)*\s*$/.test(l))continue;
+  // "5 Rounds x 10/12 Reps": the rounds, and a rep count that has to be checked
+  {const m=l.match(/\b(\d+) rounds? x (\d+)\/(\d+) reps?\b(?: total)?\s*-?/i);if(m){defReps=+m[2];notes.push('Said "'+m[2]+'/'+m[3]+' reps". Used '+m[2]+' for every move. Check it.');l=l.replace(m[0],m[1]+' rounds')}}
+  // a total the creator states ("that's 30 reps per round") is not a move
+  l=l.replace(/[,—–-]?\s*that'?s \d+ reps?(?: per round)?\.?/gi,' ');
+  // "Swings: 3 sets of 6-12 reps": a move with its sets and reps
+  {const m=l.match(/^\s*([A-Za-z][A-Za-z -]*?)\s*:\s*(\d+)\s*sets?\s+of\s+(\d+)(?:-(\d+))?\s*reps?\.?\s*$/i);
+   if(m){setsSeen.push(+m[2]);let r=+m[3];if(m[4]){r=Math.round((+m[3]+ +m[4])/2);notes.push('Said "'+m[3]+'-'+m[4]+' reps" for '+m[1].toLowerCase()+'. Used '+r+'.')}l=r+' '+m[1].toLowerCase()}}
+  // "Swings - 4x12": a move with its sets and reps
+  {const m=l.match(/^\s*([A-Za-z][A-Za-z -]*?)\s*[-–—:]\s*(\d+)\s*[x×]\s*(\d+)(?:-(\d+))?\s*(?:reps?)?\.?\s*$/i);
+   if(m){setsSeen.push(+m[2]);let r=+m[3];if(m[4]){r=Math.round((+m[3]+ +m[4])/2);notes.push('Said "'+m[3]+'-'+m[4]+' reps" for '+m[1].toLowerCase()+'. Used '+r+'.')}l=r+' '+m[1].toLowerCase()}}
+  // "x8-10" is a range of reps
+  l=l.replace(/\bx(\d+)-(\d+)\b/gi,(x,a,b)=>'x'+Math.round((+a+ +b)/2));
+  // "2 × 18kg kettlebells" is a pair; "24kg bell" is a kettlebell
+  l=l.replace(/\b2\s*[x×]\s*(\d+(?:\.\d+)?\s*(?:kg|lbs?|pounds?))/gi,'two $1').replace(/\b(\d+(?:\.\d+)?\s*(?:kg|lbs?|pounds?))\s+bell\b/gi,'$1 kettlebell');
+  // a spoken sentence only lends its weight
+  if(/^\s*(?:i|i'm|i've|today|we|my (?:new|weight|setup|session|bell)|named|built)\b/i.test(l)||/\bfor me\b/i.test(l)){const w=l.match(/\b\d+(?:\.\d+)?\s*(?:kg|lbs?|pounds?)\b/i);l=w?w[0]:'';if(w){out.push({l,b:true});continue}}
+  // "N seconds of work. N seconds to breathe." is said again by the protocol below it
+  l=l.replace(/\b\d+\s*seconds?\s+of\s+work\b\.?/gi,' ').replace(/\b\d+\s*seconds?\s+to\s+(?:breathe|recover)\b\.?/gi,' ').replace(/\brepeat\.?\s*$/i,' ');
+  if(!l.trim())continue;
+  // "5 reps each" said once for every move
+  {const m=l.match(/\b(\d+)\s*reps?\s*each\b(?!\s*(?:side|arm|leg|hand))/i);if(m){defReps=+m[1];l=l.replace(m[0],' ')}}
+  // headings that apply to the lines under them
+  let h;
+  if(h=l.match(/^\s*(?:(\d+)\s*(?:reps?|x)\s+)?(?:each|per) side(?: separately)?\s*:?\s*$/i)){mod={side:true,reps:h[1]||''};continue}
+  if(h=l.match(/^\s*(\d+)\s*(seconds?|secs?|minutes?|mins?)\s+each\s*:?\s*$/i)){mod={secs:h[1]+' '+h[2]};continue}
+  if(/^\s*alternating sides?\s*:?\s*$/i.test(l)){mod={alt:true};notes.push('"Alternating sides" is applied to every move under it. Check.');continue}
+  if(h=l.match(/^\s*(?:[RL]\d\s*[-–—]\s*)?(right|left)(?: side| hand| arm)?\s*:?\s*$/i)){mod={lr:h[1].toLowerCase()};continue}
+  if(mod){
+   if(/:\s*$/.test(l)||l.split(/\s+/).length>8)mod=null;
+   else{
+    if(mod.reps&&!/\d/.test(l))l=mod.reps+' '+l;
+    if(mod.side)l+=' each side';
+    if(mod.secs)l+=' '+mod.secs;
+    if(mod.alt)l+=' alternating';
+    if(mod.lr)l+=' '+mod.lr+' side';
+    isb=true;
+   }
+  }
+  out.push({l,b:isb});
+ }
+ // a bulleted list: the lines around it are description, unless they start with a count
+ const tag=nb>=3;
+ // (a short line that names a move, such as "Burpee to Snatch AMRAP", is kept)
+ return{lines:out.map(o=>(tag||(o.l.split(/\s+/).length>8&&!/\b(?:rounds?|sets?|reps?|rest|seconds?|minutes?|mins?|secs?|amrap|emom)\b/i.test(o.l)&&!/\d/.test(o.l)))&&!o.b&&o.l&&!/^\s*\d/.test(o.l)&&!(EXW.test(o.l)&&o.l.split(/\s+/).length<=6)?'zzprose '+o.l:o.l),defReps,notes,sets:setsSeen.length>=2&&setsSeen.every(x=>x===setsSeen[0])?setsSeen[0]:0};
+}
+
+// ===== Screenshot clean-up (a separate step: text in, clean text + what was removed out) =====
+// Text copied or read from a screenshot of a social post carries the app's own text, wrapped lines and stray glyphs.
+// Nothing is guessed: a line is only removed when it matches a known pattern, and every removal is reported.
+function cleanScreen(raw){
+ const src=String(raw).split(/\r?\n/).map(l=>l.replace(/\s+$/,'')),removed=[];
+ const CHROME=/^\s*(?:original audio|follow(?:ing)?|reply|see translation|see original|translate|view (?:all )?\d* ?repl(?:y|ies)(?: \(\d+\))?|hide replies|\d+[smhdw]|\d+ likes?|liked by\b.*|add a comment.*|… ?more|\.\.\. ?more|more|like|share|save|send|\d+[smhdw]\s+(?:reply|see translation|like)(?:\s+(?:reply|see translation))*)\s*$/i;
+ // is it a screenshot at all? (the app's own text is present)
+ const shot=src.some(l=>/^\s*(?:original audio|see translation|view (?:all )?\d* ?repl|add a comment)\b/i.test(l)||/^\s*\d+[smhdw]\b/.test(l)&&/\b(?:reply|see translation)\b/i.test(l)||/^\s*\d+[smhdw]\s*$/.test(l)||/^[\w.]{3,30}\s*[*•·#@»]?\s*[•·]?\s*follow\b/i.test(l));
+ if(!shot)return{text:String(raw),removed,author:null};
+ let author=null,lines=[];
+ for(let i=0;i<src.length;i++){
+  let l=src[i];
+  if(!l.trim())continue;
+  // header: "handle", or "handle • Follow"
+  let m=l.match(/^\s*([A-Za-z0-9._]{3,30})\s*(?:[*•·#@»]\s*)*(?:follow(?:ing)?)?\s*$/i);
+  if(m&&!author&&lines.length<2&&/[._0-9]|^[a-z]+$/i.test(m[1])&&!/^(?:follow|reply|more)$/i.test(m[1])){author=m[1];removed.push(l);continue}
+  if(CHROME.test(l)){removed.push(l);continue}
+  // the song or audio line under the header
+  if(lines.length<2&&/\s[•·]\s/.test(l)&&l.split(/\s+/).length<=8){removed.push(l);continue}
+  lines.push(l);
+ }
+ // the comments start after the post's own timestamp line
+ // (a timestamp line was removed above; anything after the last removed "1w"-style line is a comment)
+ let cut=-1;
+ for(let i=0,k=0;i<src.length;i++){
+  if(!src[i].trim())continue;
+  if(/^\s*\d+[smhdw]\b/.test(src[i])&&k>=3){cut=i;break}
+  k++
+ }
+ if(cut>0){const before=src.slice(0,cut).filter(x=>x.trim()).length;const keep=lines.slice(0,Math.max(0,lines.length-(src.slice(cut).filter(x=>x.trim()&&!CHROME.test(x)&&!(author&&x.trim()===author)).length)));
+  const dropped=lines.slice(keep.length);dropped.forEach(x=>removed.push(x));lines=keep}
+ // the author's name in front of the first line of the caption
+ if(author){const ai=lines.findIndex(x=>x.toLowerCase().indexOf(author.toLowerCase())===0);
+  if(ai>0&&ai<=2&&lines[ai-1].split(/\s+/).length<=5&&!/\d/.test(lines[ai-1])){removed.push(lines[ai-1]);lines.splice(ai-1,1)}
+  const bi=lines.findIndex(x=>x.toLowerCase().indexOf(author.toLowerCase())===0);
+  if(bi>=0&&bi<=1)lines[bi]=lines[bi].slice(author.length).replace(/^[\s»*•·#@]+/,'')}
+ // glyphs read from emoji at the end of a line, and a lone "@" or "©"
+ lines=lines.map(l=>l.replace(/\s*[©®™§¶†‡@]+\s*$/,'').replace(/([.!?])\s+(?:[A-ZА-ЯІЇЄҐ]{1,3}|[©®»«]+)\s*$/,'$1').replace(/([a-zа-яіїєґ])[»«]+\s*$/i,'$1'));
+ // lines the screen wrapped: join when the next line goes on in lower case
+ const out=[];
+ for(const l of lines){
+  const p=out[out.length-1];
+  if(p!==undefined&&!/[.!?:;,)]\s*$/.test(p)&&!/^\s*(?:[-–—•*·■□▪▫●○◦‣⁃]|\d+[.)])\s?\S/.test(p)&&!/^\s*(?:[-–—•*·■□▪▫●○◦‣⁃]|\d+[.)])\s/.test(l)&&/^[a-zа-яіїєґ]/.test(l))out[out.length-1]=p+' '+l;
+  else if(p!==undefined&&/[,—–-]\s*$/.test(p)&&/^[a-zа-яіїєґ0-9]/.test(l)&&!/^\s*(?:[-–—•*·]|\d+[.)])\s/.test(l))out[out.length-1]=p+' '+l;
+  else out.push(l);
+ }
+ return{text:out.join('\n'),removed,author};
+}
+const PROMO=/^[^\n]*(?:за\s+(?:гарнюч[а-яії]*\s+)?гир[а-яії]*\s+(?:йди\s+)?до|промо|promo code|use code|discount code)[^\n]*$/gim;
 function parseLocal(raw){
  const notes=[],U='(seconds?|secs?|minutes?|mins?)',N='(\\d+(?:\\.\\d+)?)';
  // Post clutter: an @account is the credit (not a move); hashtags and "… more" are noise
  let credit=null;
- raw=String(raw).replace(/(?:^|\s)(?:(?:by|via|credit:?)\s+)?@([A-Za-z0-9._]{2,30})/gi,(x,h)=>{credit=credit||h.replace(/\.+$/,'');return' '}).replace(/#[^\s#]+/g,' ').replace(/(?:…|\.\.\.)\s*more\b/gi,' ');
- const lines=raw.split(/\r?\n/).map(l=>l.replace(/^\s*[*•·–—-]+\s+/,''));
+ const cs=cleanScreen(raw);raw=cs.text;if(cs.removed.length)notes.push('Left out '+cs.removed.length+' line'+(cs.removed.length>1?'s':'')+' of screen text (names, buttons, comments).');
+ raw=String(raw).replace(PROMO,'').replace(/\b(?:inspired by|based on|adapted from|thanks to|shout[- ]?out to)\s+@[A-Za-z0-9._]{2,30}/gi,' ').replace(/(?:^|\s)(?:(?:by|via|credit:?)\s+)?@([A-Za-z0-9._]{2,30})/gi,(x,h)=>{credit=credit||h.replace(/\.+$/,'');return' '}).replace(/#[^\s#]+/g,' ').replace(/(?:…|\.\.\.)\s*more\b/gi,' ');
+ if(!credit&&cs.author)credit=cs.author;
+ const pre=prepLines(raw.split(/\r?\n/).map(x=>/[а-яіїєґё]/i.test(x)?fromCyrillic(x.replace(/^(\s*(?:[*•\-]\s*)?)З(?=\s+[а-яіїєґё])/,'$1'+'3').toLowerCase()):x));
+ const lines=pre.lines;notes.push(...pre.notes);
  // A list of counted moves: lines that start with a number. Then prose lines around it are not exercises.
  const structured=lines.filter(l=>/^\s*\d/.test(l)).length>=2;
  if(structured)for(let i=0;i<lines.length;i++)lines[i]=lines[i].replace(/^З(?=\s+[а-яіїєґё])/,'3');
@@ -2153,7 +2287,8 @@ function parseLocal(raw){
  if(h&&!/\b(amrap|emom|tabata|ladder|rounds?|sets?|cap|limit|rest|work|every|for time|as many)\b/.test(h.n)){title=h.n;head=h.s;t=' '+t.slice(h.len)}
  const cut=re=>{const m=t.match(re);if(m)t=t.replace(m[0],' , ');return m};
  let m,every=0,work=0,rest=0,R=0,total=0,cap=0,goal=0,ladder=null;
- const amrap=!!cut(/\bamrap\b|\bas many (?:rounds|reps) as possible\b/),tabata=!!cut(/\btabata\b/);
+ // "repeat for 15 minutes" with no number of rounds is rounds until the time is up
+ const amrap=!!cut(/\bamrap\b|\bas many (?:rounds|reps) as possible\b/)||(/\brepeat for \d+(?:\.\d+)? ?(?:minutes?|mins?)\b/.test(t)&&!/\b\d+ ?(?:rounds?|sets?)\b/.test(t)),tabata=!!cut(/\btabata\b/);
  if(m=cut(/\b(\d+)[\s-]*(?:to|-)[\s-]*(\d+)\s*(?:reps? )?ladder\b/)||cut(/\bladder (?:from |of )?(\d+) (?:down |up )?(?:to|-) ?(\d+)\b/)){
   const a=+m[1],b=+m[2],by=cut(/\bby (\d+)s?\b/);ladder={start:a,step:(b<a?-1:1)*(by?+by[1]:1),stop:b}}
  else if(m=cut(/\b\d+(?:\s*-\s*\d+){2,}\b/)){
@@ -2172,6 +2307,11 @@ function parseLocal(raw){
  if(m=cut(new RegExp('\\b'+N+'[ -]?'+U+' (?:time )?(?:cap|limit)\\b'))||cut(new RegExp('\\b(?:time )?(?:cap|limit)(?: of| at)? '+N+' ?'+U+'\\b'))||cut(new RegExp('\\bcapped at '+N+' ?'+U+'\\b'))||cut(new RegExp('\\b(?:in |finish )?(?:under|within|less than|no more than|max(?:imum)?(?: of)?) '+N+' ?'+U+'\\b')))cap=sec(+m[1],m[2]);
  if(m=cut(/\b(?:at least|aim for|target(?: of)?|goal(?: of)?) (\d+) rounds?\b/)||cut(/\b(?:target|goal) rounds?(?: of| at least|:)? (\d+)\b/))goal=+m[1];
  let tpr=0;if(m=cut(new RegExp('\\b(?:target|goal)(?: time)?(?: of)? '+N+' ?'+U+' (?:per|a|each) round\\b')))tpr=sec(+m[1],m[2]);
+ // "20 sec work / 10 sec rest": the rest is inside each interval, apart from the rest between sets
+ let wrest;if(m=cut(new RegExp('\\b'+N+'[ -]?'+U+' work ?/ ?'+N+'[ -]?'+U+' rest\\b'))){work=sec(+m[1],m[2]);wrest=sec(+m[3],m[4])}
+ cut(new RegExp('\\b(?:rest(?: for)? '+N+' ?'+U+' and )?repeat for (\\d+) more (?:rounds?|sets?)\\b'));
+ // "repeat that sequence 5 times ... for one round": the reps are done that many times in a round
+ let seqRep=0;if(m=cut(/\brepeat (?:that|the|this) (?:sequence|complex|circuit) (\d+) times\b[^.,¶]*/))seqRep=+m[1];
  if(cut(/\bno rest\b/))rest=0;
  else if(m=cut(new RegExp('\\brest(?:ing)?(?: for)? '+N+' ?'+U+'\\b'))||cut(new RegExp('\\b'+N+'[ -]?'+U+' (?:of )?rest\\b')))rest=sec(+m[1],m[2]);
  // "5 shadow boxing rounds 4 minutes each": a count, the move's name, then the length of each round
@@ -2181,7 +2321,7 @@ function parseLocal(raw){
  else if(m=cut(new RegExp('\\b(\\d+) ?(?:x|by) '+N+' ?'+U+'(?: rounds?)?\\b'))){R=+m[1];work=sec(+m[2],m[3])}
  else if(m=cut(new RegExp('\\b'+N+'[ -]?'+U+' rounds?\\b'))){work=sec(+m[1],m[2])}
  if(m=cut(new RegExp('\\bwork(?: for)? '+N+' ?'+U+'\\b'))||cut(new RegExp('\\b'+N+'[ -]?'+U+' (?:of )?work\\b')))work=sec(+m[1],m[2]);
- if(m=cut(/\b(\d+) ?(?:rounds?|sets?)\b/))R=+m[1];
+ if(m=cut(/\b(?:complete |do )?(\d+) ?(?:rounds?|sets?)(?: in total| total)?\b/))R=+m[1];
  if(tpr){if(R>0){if(!cap)cap=R*tpr;notes.push('Said a target of '+fmt(tpr)+' per round. Set as a '+fmt(R*tpr)+' time limit for '+R+' rounds. Check it.')}else notes.push('Said a target of '+fmt(tpr)+' per round, but there is no number of rounds. Not used.')}
  if(m=cut(new RegExp('\\b(?:in|for) '+N+' ?(minutes?|mins?)(?= *(?:[,.:;]|$))'))||(amrap&&(cut(new RegExp('\\b(?:(?:in|for) )?'+N+'[ -]?(minutes?|mins?)\\b'))||cut(/(?:^|,)\s*(\d+)(?= *[,.:;])/))))total=total||+m[1]*60;
  t=t.replace(/\b(for time|between (?:rounds|sets)|after (?:each|every) (?:round|set))\b/g,' , ');
@@ -2192,12 +2332,20 @@ function parseLocal(raw){
  t=t.replace(new RegExp('([a-z)]) +(?='+N+'(?:[ -]?(?:seconds?|secs?|minutes?|mins?|meters?|metres?|m))? +(?!(?:lbs?|pounds?|kgs?|kilo|seconds?|secs?|minutes?|mins?|meters?|metres?|each|per|then|and|rest)\\b)[a-z])','g'),(x,c)=>c==='x'?x:c+', ');
  // "8 reps" said after a move belongs to that move
  t=t.replace(/ (\d+) reps?\b(?! of)/g,' x$1 reps');
+ // in a bulleted post, the lines around the list gave their rounds, rest and weight above; they are not moves
+ t=t.split(' ¶ ').filter(s=>!/^\s*zzprose\b/.test(s)).join(' ¶ ');
+ // "two chops to two halos to two pullovers": "to" means "then"
+ t=t.replace(/ to,? (?=\d+ [a-z])/g,' , ');
  const G={},items=[];
  let skipped=0;
  for(let p of t.split(/[,;:¶\n]+|\.(?!\d)|\b(?:and then|then|and|followed by|plus)\b/)){
   const startsWithCount=/^\s*\d/.test(p);
-  let s=0,d=0,side=null,q;
-  if(q=p.match(/\beach (?:side|arm|leg|hand)\b|\bper (?:side|arm|leg|hand)\b/)){side='each';p=p.replace(q[0],' ')}
+  let s=0,d=0,side=null,q,det='';
+  if(q=p.match(/\beach (?:side|arm|leg|hand|direction)\b|\bper (?:side|arm|leg|hand)\b/)){side='each';p=p.replace(q[0],' ')}
+  // "5 pullovers between halo directions": where it goes is a detail of the move
+  if(q=p.match(/\s*\bbetween (?:the )?[a-z ]{3,40}?\s*$/)){det=q[0].trim().replace(/^./,c=>c.toUpperCase());p=p.replace(q[0],' ')}
+  // "swings, right side": which side is a detail of the move, not part of its name
+  if(q=p.match(/[-–—,]?\s*\b(right|left)(?: side| hand| arm)?\b/)){det=q[1][0].toUpperCase()+q[1].slice(1)+' side';p=p.replace(q[0],' ')}
   p=p.replace(/\bboth (?:hands?|arms?|sides)\b/g,' ').replace(/\bsingle\b(?!-| ?(?:kettlebell|dumbbell|kb|db|bell))/g,' ');
   // "(single, each hand)" after a move: the qualifier is its own piece
   if(side&&!p.replace(/\s+/g,'').length&&items.length){items[items.length-1].side=side;continue}
@@ -2208,15 +2356,18 @@ function parseLocal(raw){
   const all=splitEx(p,G);
   // Sentences in a caption are not exercises. In a list of counted moves only counted lines (or known moves) are kept;
   // anywhere, an unknown name of 3+ words with no count is prose, and so is anything longer than 5 words.
-  const got=all.filter(o=>{const kn=!/[а-яіїєґё]/i.test(o.n)&&known(o.n)&&!/^(rest|work)$/i.test(o.n),words=o.n.split(/\s+/).length;
-   const prose=(structured&&!startsWithCount&&!kn)||(!kn&&!o.r&&!n&&words>=3)||words>5;
+  const got=all.filter(o=>{const words=o.n.split(/\s+/).length,kn=(!/[а-яіїєґё]/i.test(o.n)&&known(o.n)&&!/^(rest|work)$/i.test(o.n))||(EXW.test(o.n)&&words<=4&&!/\b(?:progression|complex|workout|routine|challenge|protocol|format|variations?)\b/i.test(o.n));
+   const prose=(structured&&!startsWithCount&&!kn)||(!kn&&!o.r&&!n&&!s&&words>=3)||(words>5&&!s);
    if(prose)skipped++;return !prose});
   if(n&&got.length)got[got.length-1].r=n;
   else if(n&&items.length){items[items.length-1].reps=n;if(side)items[items.length-1].side=side;continue}
   if(!all.length){if(s&&!total&&!work&&!items.length)total=s;else if(s&&items.length){const l=items[items.length-1];if(!l.seconds&&!l.meters)l.seconds=s}continue}
   if(!got.length)continue;
-  got.forEach((o,i)=>items.push({n:o.n,reps:o.r||null,seconds:i?null:s||null,meters:i?null:d||null,side,eq:o.eq,w:o.w,u:o.u,b:o.b}));
+  got.forEach((o,i)=>items.push({n:o.n,reps:o.r||null,seconds:i?null:s||null,meters:i?null:d||null,side,detail:det||undefined,eq:o.eq,w:o.w,u:o.u,b:o.b}));
  }
+ if(seqRep>1&&items.some(o=>o.reps)){items.forEach(o=>{if(o.reps)o.reps*=seqRep});notes.push('The sequence is repeated '+seqRep+' times in a round, so each count is multiplied by '+seqRep+'. Check.')}
+ if(pre.sets){R=pre.sets;notes.push('Every move said '+pre.sets+' sets. Set as '+pre.sets+' rounds of all the moves. For all sets of one move before the next, use one block per move.')}
+ if(pre.defReps&&items.some(o=>!o.reps&&!o.seconds&&!o.meters&&o.n!=='Work')){items.forEach(o=>{if(!o.reps&&!o.seconds&&!o.meters&&o.n!=='Work')o.reps=pre.defReps});notes.push('Used "'+pre.defReps+' reps each" for the moves with no count.')}
  if(!head&&items.length>2&&items.every(o=>o.seconds)&&items[0].seconds===items.slice(1).reduce((a,o)=>a+o.seconds,0)){const f=items.shift();title=f.n.toLowerCase();head=f.seconds}
  if(head)total=total||head;
  if(tabata){work=work||20;rest=rest||10;R=R||8}
@@ -2231,6 +2382,7 @@ function parseLocal(raw){
   q.windowSec=total||cap||(R?R*every:0);if(!q.windowSec){q.windowSec=10*every;notes.push('No total time said. Assumed 10 intervals.')}}
  else if(work){R=R||3;items.forEach(o=>{o.seconds=work;o.reps=null});
   if(items.length===1){q.rounds=R;q.restSec=rest}
+  else if(wrest!==undefined){q.rounds=R;q.restSec=rest;items.forEach(o=>{o.everySec=work+wrest})}
   else{const slots=tabata?R:R*items.length;items.forEach(o=>o.everySec=work+rest);q.windowSec=slots*(work+rest)-rest}}
  else if(amrap){q.restSec=rest;q.windowSec=total||cap;if(!q.windowSec){q.windowSec=720;notes.push('No time said. Assumed 12 minutes.')}}
  else{q.restSec=rest;q.windowSec=cap||total||null;
@@ -2245,7 +2397,8 @@ function parseLocal(raw){
  // One equipment and weight for the whole workout, as the review screen expects
  const eq=G.eq||(items.find(o=>o.eq&&o.eq!=='none')||{}).eq,hw=G.w!==undefined?G:items.find(o=>o.w!==undefined);
  if(eq&&eq!=='none'){q.equipment=eq;q.bells=G.b||(items.some(o=>o.b===2)?2:1);if(hw){q.weight=hw.w;q.unit=hw.u}}
- if(!q.equipment&&mentionsKb){q.equipment='kb';q.bells=1;notes.push('Kettlebell is mentioned in the text, so it is set as the equipment.')}
+ if(!q.equipment&&mentionsKb){q.equipment='kb';q.bells=1;if(hw&&hw.w!==undefined){q.weight=hw.w;q.unit=hw.u}notes.push('Kettlebell is mentioned in the text, so it is set as the equipment.')}
+ if(!q.equipment&&hw&&hw.w!==undefined)notes.push('A weight of '+hw.w+' '+(hw.u||'lb')+' was said, but no equipment. Set it under Equipment.');
  let lostW=false;
  items.forEach(o=>{
   // Gear said for one move that differs from the workout's stays with that move
