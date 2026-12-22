@@ -1728,7 +1728,7 @@ async function recEx(keep){
 }
 // ---------- parsing feedback: one row per typed workout you accept, sent to your own Google Form ----------
 // Correct = you accepted it unchanged; corrected = you changed something first (both versions are sent). Cancel sends nothing.
-const APP_VER='v2-dev-33';
+const APP_VER='v2-dev-34';
 const FB={url:'https://docs.google.com/forms/d/e/1FAIpQLSfaVAP6QBUUNHEjTZQph9UtNQi94UwFQnGocLkxX91TBqBJxQ/formResponse',f:{when:'entry.1184553673',ver:'entry.1918205693',input:'entry.1178902490',verdict:'entry.1390926158',changes:'entry.1472007713',parsed:'entry.82092753',final:'entry.1088935146',notes:'entry.1170894518'}};
 const FBK='iw2_fb_on',FBQ='iw2_fq';
 $('ver').textContent='Version '+APP_VER;
@@ -2182,7 +2182,7 @@ function prepLines(lines){
   // "2 × 18kg kettlebells" is a pair; "24kg bell" is a kettlebell
   l=l.replace(/\b2\s*[x×]\s*(\d+(?:\.\d+)?\s*(?:kg|lbs?|pounds?))/gi,'two $1').replace(/\b(\d+(?:\.\d+)?\s*(?:kg|lbs?|pounds?))\s+bell\b/gi,'$1 kettlebell');
   // a spoken sentence only lends its weight
-  if(/^\s*(?:i|i'm|i've|today|we|my (?:new|weight|setup|session|bell)|named|built)\b/i.test(l)||/\bfor me\b/i.test(l)){const w=l.match(/\b\d+(?:\.\d+)?\s*(?:kg|lbs?|pounds?)\b/i);l=w?w[0]:'';if(w){out.push({l,b:true});continue}}
+  if(/^\s*(?:(?:and|but|so|now|then)\s+)?(?:i|i'm|i've|today|we|my (?:new|weight|setup|session|bell)|named|built)\b/i.test(l)||/\b(?:for me|first time using|i'm using|using (?:a|my|the) \d)\b/i.test(l)){const w=l.match(/\b\d+(?:\.\d+)?\s*(?:kg|lbs?|pounds?)\b/i);l=w?w[0]:'';if(w){out.push({l,b:true});continue}}
   // "N seconds of work. N seconds to breathe." is said again by the protocol below it
   l=l.replace(/\b\d+\s*seconds?\s+of\s+work\b\.?/gi,' ').replace(/\b\d+\s*seconds?\s+to\s+(?:breathe|recover)\b\.?/gi,' ').replace(/\brepeat\.?\s*$/i,' ');
   if(!l.trim())continue;
