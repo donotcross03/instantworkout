@@ -1129,10 +1129,13 @@ function applyParsed(p,app){
   if(+i.kcal>0)it.kcal=+i.kcal;if(+i.kcalRep>0)it.kcalRep=+i.kcalRep;
   if(i.xid&&EXCAT[i.xid])it.xid=String(i.xid);if(i.tags&&typeof i.tags==='object')it.tags=i.tags;
   if(+i.everySec>0)it.ev=cl(Math.round(i.everySec),5,3600);
+  if(i.gear&&['kb','db','bb'].includes(i.gear.eq))it.gear=i.gear;
   if(it.m)delete it.s;
   if(it.s&&it.ev&&it.ev<it.s)it.ev=it.s;
   return it});
  list.forEach(it=>{if(!/[(]/.test(it.n))snapItem(it);if(e.eq&&it.eq&&it.eq!=='none')delete it.eq});
+ // gear said for one move wins over the workout's
+ list.forEach(it=>{if(!it.gear)return;const g=it.gear;delete it.gear;it.eq=g.eq;delete it.w;delete it.u;delete it.b;if(+g.w>0){it.w=+g.w;it.u=g.u==='kg'?'kg':'lb'}if(+g.b===2)it.b=2});
  e.list=list;
  if(Array.isArray(p.warmup)&&p.warmup.length)S.warm={on:true,list:p.warmup.filter(o=>o&&String(o.n||'').trim()).map(o=>({n:String(o.n).trim(),s:cl(+o.s||60,10,600)}))};
  if(['kb','db','bb'].includes(p.equipment)&&!(+p.weight>0))notes.push('Weight not shown. Set it under Equipment.');
@@ -1185,7 +1188,7 @@ function workBody(i){return withBlock(i,()=>{
    const q=(QW[S.unit]||QW.lb)[eq]||[],miss=!e.w;
    h+=`<div class="row2" style="margin-top:10px"><span style="${miss?'color:var(--acc)':''}">Weight${miss?' · not set':''}</span><b>${e.w?e.w+' '+unit+(gear&&two?' each':''):'–'}</b></div>`;
    h+=`<div class="wq">${q.map(x=>`<button data-rw="${x}"${e.w===x&&unit===S.unit?' class="sel"':''}>${x}</button>`).join('')}<input data-rwc="1" inputmode="decimal" placeholder="Other" value="${e.w&&!q.includes(e.w)?e.w:''}" aria-label="Other weight" style="width:78px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);text-align:center;font-size:16px"><button data-ru="1">${S.unit}</button></div>`;
-   if(gear)h+=`<div class="row2" style="margin-top:10px"><span>Bells</span><b></b></div><div class="seg"><button data-rb="1" class="${two?'':'on'}">Single</button><button data-rb="2" class="${two?'on':''}">Double</button></div>`;
+   if(gear)h+=`<div class="row2" style="margin-top:10px"><span>${eq==='db'?'Dumbbells':'Kettlebells'}</span><b></b></div><div class="seg"><button data-rb="1" class="${two?'':'on'}">Single</button><button data-rb="2" class="${two?'on':''}">Double</button></div>`;
   }
   h+='<p class="note">Different gear per activity: More settings.</p></div>';
  }
@@ -1724,7 +1727,7 @@ async function recEx(keep){
 }
 // ---------- parsing feedback: one row per typed workout you accept, sent to your own Google Form ----------
 // Correct = you accepted it unchanged; corrected = you changed something first (both versions are sent). Cancel sends nothing.
-const APP_VER='v2-dev-28';
+const APP_VER='v2-dev-29';
 const FB={url:'https://docs.google.com/forms/d/e/1FAIpQLSfaVAP6QBUUNHEjTZQph9UtNQi94UwFQnGocLkxX91TBqBJxQ/formResponse',f:{when:'entry.1184553673',ver:'entry.1918205693',input:'entry.1178902490',verdict:'entry.1390926158',changes:'entry.1472007713',parsed:'entry.82092753',final:'entry.1088935146',notes:'entry.1170894518'}};
 const FBK='iw2_fb_on',FBQ='iw2_fq';
 $('ver').textContent='Version '+APP_VER;
@@ -2168,6 +2171,7 @@ function parseLocal(raw){
   if(m=cut(new RegExp('\\bemom (?:for )?(\\d+)(?: ?(?:minutes?|mins?)\\b|(?! ?[a-z\\d]))'))||cut(/\b(\d+)[ -]?(?:minutes?|mins?) emom\b/))total=+m[1]*60;else cut(/\bemom\b/)}
  if(m=cut(new RegExp('\\b'+N+'[ -]?'+U+' (?:time )?(?:cap|limit)\\b'))||cut(new RegExp('\\b(?:time )?(?:cap|limit)(?: of| at)? '+N+' ?'+U+'\\b'))||cut(new RegExp('\\bcapped at '+N+' ?'+U+'\\b'))||cut(new RegExp('\\b(?:in |finish )?(?:under|within|less than|no more than|max(?:imum)?(?: of)?) '+N+' ?'+U+'\\b')))cap=sec(+m[1],m[2]);
  if(m=cut(/\b(?:at least|aim for|target(?: of)?|goal(?: of)?) (\d+) rounds?\b/)||cut(/\b(?:target|goal) rounds?(?: of| at least|:)? (\d+)\b/))goal=+m[1];
+ let tpr=0;if(m=cut(new RegExp('\\b(?:target|goal)(?: time)?(?: of)? '+N+' ?'+U+' (?:per|a|each) round\\b')))tpr=sec(+m[1],m[2]);
  if(cut(/\bno rest\b/))rest=0;
  else if(m=cut(new RegExp('\\brest(?:ing)?(?: for)? '+N+' ?'+U+'\\b'))||cut(new RegExp('\\b'+N+'[ -]?'+U+' (?:of )?rest\\b')))rest=sec(+m[1],m[2]);
  // "5 shadow boxing rounds 4 minutes each": a count, the move's name, then the length of each round
@@ -2178,6 +2182,7 @@ function parseLocal(raw){
  else if(m=cut(new RegExp('\\b'+N+'[ -]?'+U+' rounds?\\b'))){work=sec(+m[1],m[2])}
  if(m=cut(new RegExp('\\bwork(?: for)? '+N+' ?'+U+'\\b'))||cut(new RegExp('\\b'+N+'[ -]?'+U+' (?:of )?work\\b')))work=sec(+m[1],m[2]);
  if(m=cut(/\b(\d+) ?(?:rounds?|sets?)\b/))R=+m[1];
+ if(tpr){if(R>0){if(!cap)cap=R*tpr;notes.push('Said a target of '+fmt(tpr)+' per round. Set as a '+fmt(R*tpr)+' time limit for '+R+' rounds. Check it.')}else notes.push('Said a target of '+fmt(tpr)+' per round, but there is no number of rounds. Not used.')}
  if(m=cut(new RegExp('\\b(?:in|for) '+N+' ?(minutes?|mins?)(?= *(?:[,.:;]|$))'))||(amrap&&(cut(new RegExp('\\b(?:(?:in|for) )?'+N+'[ -]?(minutes?|mins?)\\b'))||cut(/(?:^|,)\s*(\d+)(?= *[,.:;])/))))total=total||+m[1]*60;
  t=t.replace(/\b(for time|between (?:rounds|sets)|after (?:each|every) (?:round|set))\b/g,' , ');
  // In an interval workout "alternating" describes the rotation; otherwise it belongs to a move ("alt lunges")
@@ -2241,8 +2246,13 @@ function parseLocal(raw){
  const eq=G.eq||(items.find(o=>o.eq&&o.eq!=='none')||{}).eq,hw=G.w!==undefined?G:items.find(o=>o.w!==undefined);
  if(eq&&eq!=='none'){q.equipment=eq;q.bells=G.b||(items.some(o=>o.b===2)?2:1);if(hw){q.weight=hw.w;q.unit=hw.u}}
  if(!q.equipment&&mentionsKb){q.equipment='kb';q.bells=1;notes.push('Kettlebell is mentioned in the text, so it is set as the equipment.')}
- if(new Set(items.filter(o=>o.w!==undefined).map(o=>o.w+o.u)).size>1)notes.push('Different weights were said. Only the first is set.');
- items.forEach(o=>{delete o.eq;delete o.w;delete o.u;delete o.b;if(o.n!=='Work'&&!/^((shadow )?box(ing)?|run)$/i.test(o.n)&&!snap(o.n,q.equipment))notes.push('Check the name "'+o.n+'".')});
+ let lostW=false;
+ items.forEach(o=>{
+  // Gear said for one move that differs from the workout's stays with that move
+  if(o.eq&&o.eq!=='none'&&q.equipment){const bw=o.b===2?2:1,diff=o.eq!==q.equipment||(o.w!==undefined&&(o.w!==q.weight||(o.u||'lb')!==(q.unit||'lb')))||bw!==(q.bells===2?2:1);if(diff)o.gear={eq:o.eq,w:o.w,u:o.u,b:o.b}}
+  else if(o.w!==undefined&&q.weight!==undefined&&o.w!==q.weight)lostW=true;
+  delete o.eq;delete o.w;delete o.u;delete o.b;if(o.n!=='Work'&&!/^((shadow )?box(ing)?|run)$/i.test(o.n)&&!snap(o.n,q.equipment))notes.push('Check the name "'+o.n+'".')});
+ if(lostW)notes.push('Different weights were said. Only the first is set.');
  return q;
 }
 // ---------- several blocks in one post ----------
