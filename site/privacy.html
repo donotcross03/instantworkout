@@ -11,7 +11,7 @@
 <nav aria-label="Pages"><a href="index.html">Home</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="support.html">Support</a></nav></header>
 <main>
 <h1>Privacy policy</h1>
-<p class="mut">Last updated: 27 December 2026</p>
+<p class="mut">Last updated: 30 December 2026</p>
 
 <p>This policy explains what Instant Workout ("the app", "we") collects, where it is stored, who sees it, and how you can have it deleted. Instant Workout is run by an individual developer. Contact: <a href="mailto:donotcross03@gmail.com">donotcross03@gmail.com</a>.</p>
 
@@ -21,7 +21,8 @@
 <ul>
 <li>Your data is stored <b>on your device and on our server</b>, so it is backed up and available on your other devices.</li>
 <li>We do not sell your data, show ads, or use it to train outside AI services.</li>
-<li>Reading of workouts, speech to text and any AI models run <b>on your phone</b>. The text you dictate or paste is not sent to an outside AI service.</li>
+<li>Speech is turned into text <b>on your phone</b>, and typed or dictated workouts are read on your phone.</li>
+<li><b>Screenshots are different:</b> when you are signed in, the pictures you give the app are sent through our server to <b>Claude, an AI service from Anthropic</b>, to be read.</li>
 <li>Garmin data is collected only if you connect your Garmin account, and you can disconnect at any time.</li>
 <li>You can ask for your data to be exported or deleted at any time.</li>
 </ul>
@@ -31,13 +32,15 @@
 <tr><th>Data</th><th>Why</th><th>Where</th></tr>
 <tr><td><b>Account:</b> your email address and password (the password is stored only in scrambled form by our sign-in provider)</td><td>To sign you in and keep your data separate from other people's</td><td>Device and server</td></tr>
 <tr><td><b>Workouts you create:</b> the text you typed, pasted or dictated, the structure the app read from it, the name of the person it is credited to</td><td>To run your timer, reuse a saved workout and keep credit</td><td>Device and server</td></tr>
+<tr><td><b>Screenshots you give the app to read:</b> the pictures, up to 10 at a time, and the app's list of activity names</td><td>To turn the post in the picture into a workout</td><td>Signed in: sent through our server to Anthropic. Our reading service does not keep the pictures. Signed out, or if that fails: read on your phone</td></tr>
+<tr><td><b>Voice recordings</b> (iPhone app): the sound of the last 100 dictations</td><td>To read your words more accurately and to improve speech reading</td><td>Device only, never sent</td></tr>
 <tr><td><b>Sessions you log:</b> date and time, duration, rounds, reps, weights, effort rating and notes</td><td>History and sync between your devices</td><td>Device and server</td></tr>
-<tr><td><b>Reading feedback (optional):</b> the workout text, what the app read, your corrections and the app version</td><td>To improve how the app reads workouts. Sent only if you turn it on in the app</td><td>Server</td></tr>
+<tr><td><b>Reading feedback (optional):</b> the workout text, what the app read, your corrections and the app version</td><td>To improve how the app reads workouts. Sent only while feedback is turned on in the app</td><td>A Google Form and its spreadsheet</td></tr>
 <tr><td><b>Garmin data (only if you connect Garmin):</b> activity name and type, start and end time, duration, calories, average and maximum heart rate, training effect, training load and time in heart rate zones, plus any other data covered by the Garmin permissions you approve at connection</td><td>To show your watch's numbers next to the workout you logged, and to send workouts to your watch</td><td>Server, and the summary on your device</td></tr>
 <tr><td><b>Garmin connection details:</b> the access tokens Garmin gives the app after you approve</td><td>To keep the connection working until you disconnect</td><td>Server only, stored encrypted, never sent to the app on your phone</td></tr>
 <tr><td><b>Basic technical data:</b> app version, error reports and server logs such as time and request type</td><td>To keep the service working and fix problems</td><td>Server</td></tr>
 </table>
-<p>We do not collect your location, contacts, photos library or advertising identifiers. If you give the app access to the microphone or camera, that is used on your phone to read a workout and is not uploaded unless you choose to save the resulting text.</p>
+<p>We do not collect your location, contacts, photos library or advertising identifiers. If you give the app access to the microphone or camera, that is used on your phone. The sound is not uploaded. Pictures are uploaded only as described for screenshots above.</p>
 
 <h2>Health and fitness data</h2>
 <p>Heart rate, calories and training metrics from Garmin are health and fitness data. We use them only to show them to you inside the app and to work out which Garmin activity belongs to which logged workout. We do not use them for advertising, we do not sell them, and we do not share them with other users or other companies except the service providers listed below. The app shows a number only when your watch or Garmin supplied it. It does not estimate calories or heart rate.</p>
@@ -46,16 +49,18 @@
 <p>If you choose to send a workout to your watch, the workout (its name, steps, times and repetitions) is transferred to your Garmin Connect account. The app tells you this and asks for your consent before the first transfer. Once it is there, the <a href="https://www.garmin.com/privacy/connect">Garmin Connect privacy notice</a> applies. Do not send workouts if you are restricted from uploading that data to your Garmin Connect account, for example by an employer or other organisation.</p>
 
 <h2>Artificial intelligence</h2>
-<p>The app may use models that run on your phone to read a workout from text, speech or a picture that you give it. They do not process your Garmin data. We do not use Garmin data, or anything derived from it, to train, test or improve any AI model.</p>
+<p>Speech to text and the reading of typed or dictated workouts happen on your phone. A screenshot you give the app while signed in is read by Claude Haiku, a model from Anthropic; the app tells you while it is being sent. A screenshot can contain whatever was on your screen, such as other people's names or posts, so crop it to the workout. Anthropic handles it under its <a href="https://www.anthropic.com/legal/commercial-terms">commercial terms</a>, which do not allow it to train its models on what is sent through this service. We may also send reading feedback text to Anthropic to compare how well it reads workouts. None of this includes your Garmin data. We do not use Garmin data, or anything derived from it, to train, test or improve any AI model.</p>
 
 <h2>Who processes your data</h2>
 <ul>
 <li><b>Supabase</b> hosts our database and sign-in. Your data is encrypted in transit, and the provider encrypts stored data.</li>
+<li><b>Anthropic</b> reads the screenshots you give the app while signed in. It does not receive your Garmin data.</li>
+<li><b>Google</b> holds reading feedback (Google Forms) and serves the app's fonts. It does not receive your Garmin data.</li>
 <li><b>Apple</b> provides, if you use them, speech recognition and text recognition on your phone. Apple does not receive your Garmin data from us.</li>
 <li><b>GitHub</b> hosts these web pages and the web version of the app. It does not receive your Garmin data.</li>
 <li><b>Garmin</b> provides the Garmin connection, only if you connect it. Garmin's own privacy policy governs data on their side.</li>
 </ul>
-<p>Supabase is the only outside company that stores or processes your Garmin data for us. No AI service and no integration partner receives it. We do not sell Garmin data or any other data about you, and we do not share it with third parties for their own use.</p>
+<p>Supabase is the only outside company that stores or processes your Garmin data for us. No AI service and no integration partner receives your Garmin data. We do not sell Garmin data or any other data about you, and we do not share it with third parties for their own use.</p>
 <p>We may disclose data if the law requires it. We do not share your data with other users. If a future version lets you share a workout with others, only the workouts you choose to share will be visible, and this policy will be updated before that happens.</p>
 
 <h2>How long we keep it</h2>
